@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from . import Context, Setting, Step
-from .. import audio, library, paths, sources, wanted as wanted_store
+from .. import library, paths, sources, wanted as wanted_store
 
 
 class Wishlist(Step):
@@ -11,6 +11,7 @@ class Wishlist(Step):
     order = 5
     settings = [
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
+        Setting("rekordbox", "Rekordbox playlist", ""),
     ]
 
     def run(self, ctx: Context, values: dict) -> None:
@@ -24,8 +25,17 @@ class Wishlist(Step):
             return
         wanted = source.tracks(text, values)
         wanted_store.remember(wanted)
-        have = library.shared(ctx).names()
-        missing = [(a, t) for a, t in wanted if not _in_library(a, t, have)]
+        name = values["rekordbox"].strip()
+        if name:  # tracks you already have join the downloads in this playlist
+            ctx.shared["playlist"] = name
+        owned = library.shared(ctx)
+        missing = []
+        for artist, title in wanted:
+            path = owned.find_name(artist, title)
+            if path:
+                ctx.shared.setdefault("owned", []).append(path)
+            else:
+                missing.append((artist, title))
         ctx.shared["missing"] = missing  # what the download step fetches
         output = paths.WISHLIST
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -33,9 +43,3 @@ class Wishlist(Step):
         ctx.log(f"{source.name}: {len(wanted)} tracks, {len(missing)} missing, written to {output}")
         if source.note:
             ctx.log(source.note)
-
-
-def _in_library(artist: str, title: str, have: set[tuple[str, str]]) -> bool:
-    title = audio.normalise(title)
-    artists = {audio.normalise(a) for a in artist.replace("&", ",").split(",")}
-    return any(t == title and any(a and a in lib_artist for a in artists) for lib_artist, t in have)

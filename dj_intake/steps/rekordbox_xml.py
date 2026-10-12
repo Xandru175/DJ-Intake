@@ -1,7 +1,8 @@
 """Rekordbox XML: the file rekordbox 6 imports tracks, grids, cues and playlists from.
 
-Every track the intake accepts stays in the XML, with one playlist per day under a
-DJ Intake folder, so a missed import is never lost. Grids and cues come from the
+Every track the intake accepts stays in the XML under a DJ Intake folder, so a missed import
+is never lost. Tracks go in the playlist named on the wishlist row, with the playlist's tracks
+you already have, or in one playlist per day when no name is given. Grids and cues come from the
 beatgrid and hotcue steps through track.tags["grid"] and track.tags["cues"].
 """
 
@@ -21,13 +22,14 @@ STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "rekordbox_
 class RekordboxXml(Step):
     id = "rekordbox"
     title = "Rekordbox XML"
-    description = "Writes the XML that rekordbox imports: one playlist per day, with grids and cues."
+    description = "Writes the XML that rekordbox imports: the named playlist or one per day, with grids and cues."
     order = 90
     optional = False
 
     def run(self, ctx: Context, values: dict) -> None:
         state = _load()
-        day = time.strftime("%Y-%m-%d")
+        playlist = ctx.shared.get("playlist") or time.strftime("%Y-%m-%d")
+        entries = state["playlists"].setdefault(playlist, [])
         added = 0
         for track in ctx.tracks:
             if track.skip:
@@ -38,10 +40,18 @@ class RekordboxXml(Step):
                 "duration": round(tags["duration"]), "grid": track.tags.get("grid"),
                 "cues": track.tags.get("cues", []), "genre": track.tags.get("genre", ""),
             }
-            state["playlists"].setdefault(day, [])
-            if str(track.path) not in state["playlists"][day]:
-                state["playlists"][day].append(str(track.path))
+            if str(track.path) not in entries:
+                entries.append(str(track.path))
             added += 1
+        owned = 0
+        for path in ctx.shared.get("owned", []):
+            if path not in state["tracks"] and Path(path).exists():
+                tags = audio.read_tags(Path(path))
+                state["tracks"][path] = {"artist": tags["artist"], "title": tags["title"] or Path(path).stem,
+                                         "duration": round(tags["duration"]), "grid": None, "cues": [], "genre": ""}
+            if path in state["tracks"] and path not in entries:
+                entries.append(path)
+                owned += 1
         # files deleted or moved since an earlier run drop out
         state["tracks"] = {p: t for p, t in state["tracks"].items() if Path(p).exists()}
         state["playlists"] = {d: [p for p in ps if p in state["tracks"]] for d, ps in state["playlists"].items()}
@@ -50,7 +60,7 @@ class RekordboxXml(Step):
         output = paths.XML
         output.parent.mkdir(parents=True, exist_ok=True)
         _write(state, output)
-        ctx.log(f"Added {added} tracks to playlist DJ Intake / {day} in {output}")
+        ctx.log(f"Added {added} new and {owned} owned tracks to playlist DJ Intake / {playlist} in {output}")
 
 
 def _load() -> dict:
@@ -94,8 +104,8 @@ def _write(state: dict, output: Path) -> None:
     playlists = ET.SubElement(root, "PLAYLISTS")
     top = ET.SubElement(playlists, "NODE", Type="0", Name="ROOT", Count="1")
     folder = ET.SubElement(top, "NODE", Type="0", Name="DJ Intake", Count=str(len(state["playlists"])))
-    for day, paths in sorted(state["playlists"].items()):
-        node = ET.SubElement(folder, "NODE", Name=day, Type="1", KeyType="0", Entries=str(len(paths)))
+    for name, paths in sorted(state["playlists"].items()):
+        node = ET.SubElement(folder, "NODE", Name=name, Type="1", KeyType="0", Entries=str(len(paths)))
         for path in paths:
             ET.SubElement(node, "TRACK", Key=ids[path])
     ET.indent(root)

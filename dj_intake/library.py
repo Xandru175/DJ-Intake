@@ -35,6 +35,7 @@ class Library:
         self.extra_files = files
         self.records: dict[str, dict] = {}
         self._index: dict[int, set[str]] = defaultdict(set)
+        self._titles: dict[str, list] | None = None  # by normalised title, built on first lookup
 
     def refresh(self, log: Callable[[str], None]) -> None:
         cached = {}
@@ -85,8 +86,17 @@ class Library:
             record["path"] = str(new)
             self.add(record)
 
-    def names(self) -> set[tuple[str, str]]:
-        return {(audio.normalise(r["artist"]), audio.normalise(r["title"])) for r in self.records.values()}
+    def find_name(self, artist: str, title: str) -> str | None:
+        """Path of a library track with this title by any of these artists, if any."""
+        if self._titles is None:
+            self._titles = defaultdict(list)
+            for record in self.records.values():
+                self._titles[audio.normalise(record["title"])].append((audio.normalise(record["artist"]), record["path"]))
+        artists = {audio.normalise(a) for a in artist.replace("&", ",").split(",")}
+        for lib_artist, path in self._titles.get(audio.normalise(title), ()):
+            if any(a and a in lib_artist for a in artists):
+                return path
+        return None
 
     def _files(self):
         seen = set()
@@ -105,6 +115,7 @@ class Library:
 
     def _store(self, record: dict) -> None:
         self.records[record["path"]] = record
+        self._titles = None
         if record["fp"]:
             for value in {v >> 12 for v in record["fp"]}:
                 self._index[value].add(record["path"])
