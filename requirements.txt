@@ -2,3 +2,7 @@ numpy
 soundfile
 mutagen
 pyrekordbox
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchaudio
+beat_this @ git+https://github.com/CPJKU/beat_this.git

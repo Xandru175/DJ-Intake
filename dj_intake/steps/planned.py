@@ -7,13 +7,6 @@ class Planned(Step):
     built = False
 
 
-class Beatgrid(Planned):
-    id = "beatgrid"
-    title = "Beatgrid and BPM"
-    description = "One fixed tempo inside the genre's BPM range, first downbeat on bar one."
-    order = 60
-
-
 class Hotcue(Planned):
     id = "hotcue"
     title = "Hotcue before the drop"
