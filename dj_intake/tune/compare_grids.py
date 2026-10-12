@@ -20,10 +20,12 @@ from ..steps import Context
 from ..steps.beatgrid import detect, grid_for
 
 CACHE = Path(tempfile.gettempdir()) / "dj_intake_beats.json"  # detected beats, so retuning the fit is instant
-GENRE_WORDS = {"dnb": ("d&b", "drum", "jungle", "neuro"), "dubstep": ("dubstep", "riddim", "tearout")}
+# Playlists whose grids are hand-set, per genre: a name containing the text, newest playlist first.
+REFERENCE_PLAYLISTS = {"dnb": ["neuro"], "dubstep": ["dubstep(v1)"]}
 
 
 def reference_grids(limit: int, seed: int = 1) -> list[dict]:
+    """Up to `limit` hand-set grids per genre. Tracks without hotcues are skipped: not set yet."""
     from pyrekordbox import AnlzFile, Rekordbox6Database
 
     database = rekordbox.db_path()
@@ -34,26 +36,36 @@ def reference_grids(limit: int, seed: int = 1) -> list[dict]:
         copy = Path(folder) / "master.db"
         shutil.copy2(database, copy)
         db = Rekordbox6Database(path=str(copy))
-        rows = db.get_content().all()
-        random.Random(seed).shuffle(rows)
-        for row in rows:
-            name = (row.Genre.Name if row.Genre else "").lower()
-            genre = next((by_id[g] for g, words in GENRE_WORDS.items() if any(w in name for w in words)), None)
-            path = rekordbox.local_path(row.FolderPath or "", database)
-            analysis = share / (row.AnalysisDataPath or "").lstrip("/")
-            if not genre or not path.is_file() or not analysis.is_file():
-                continue
-            anlz = AnlzFile.parse_file(analysis)
-            if "PQTZ" not in anlz.tag_types:
-                continue
-            beats = anlz.get_tag("PQTZ").content.entries
-            tempos = {b.tempo for b in beats}
-            downbeat = next((b.time / 1000 for b in beats if b.beat == 1), None)
-            if len(tempos) != 1 or downbeat is None:
-                continue  # only fixed-tempo grids are a fair reference
-            found.append({"path": path, "genre": genre, "bpm": tempos.pop() / 100, "start": downbeat})
-            if len(found) == limit:
-                break
+        hotcued = {q.ContentID for q in db.get_cue().all() if q.Kind and q.Kind > 0}
+        content = {c.ID: c for c in db.get_content().all()}
+        playlists = sorted(db.get_playlist().all(), key=lambda p: str(p.created_at), reverse=True)
+        for genre_id, names in REFERENCE_PLAYLISTS.items():
+            ids = []
+            for playlist in playlists:
+                if any(n in (playlist.Name or "").lower().replace(" ", "") for n in names):
+                    ids += [s.ContentID for s in db.get_playlist_songs(PlaylistID=playlist.ID).all()]
+            ids = [i for i in dict.fromkeys(ids) if i in hotcued and i in content]
+            if seed != 1:
+                random.Random(seed).shuffle(ids)
+            count = 0
+            for content_id in ids:
+                row = content[content_id]
+                path = rekordbox.local_path(row.FolderPath or "", database)
+                analysis = share / (row.AnalysisDataPath or "").lstrip("/")
+                if not path.is_file() or not analysis.is_file():
+                    continue
+                anlz = AnlzFile.parse_file(analysis)
+                if "PQTZ" not in anlz.tag_types:
+                    continue
+                beats = anlz.get_tag("PQTZ").content.entries
+                tempos = {b.tempo for b in beats}
+                downbeat = next((b.time / 1000 for b in beats if b.beat == 1), None)
+                if len(tempos) != 1 or downbeat is None:
+                    continue  # only fixed-tempo grids are a fair reference
+                found.append({"path": path, "genre": by_id[genre_id], "bpm": tempos.pop() / 100, "start": downbeat})
+                count += 1
+                if count == limit:
+                    break
         db.close()
         db.engine.dispose()
     return found
@@ -78,12 +90,14 @@ def main(limit: int, seed: int = 1) -> None:
         bar = 4 * period
         bar_error = (ours["start"] - ref["start"] + bar / 2) % bar - bar / 2
         beat_error = (bar_error + period / 2) % period - period / 2
-        rows.append({"mp3": ref["path"].suffix.lower() == ".mp3", "bpm_ok": ours["bpm"] == ref["bpm"],
+        rows.append({"mp3": ref["path"].suffix.lower() == ".mp3", "genre": ref["genre"].id, "bpm_ok": ours["bpm"] == ref["bpm"],
                      "beat_ms": beat_error * 1000, "bar_ok": abs(bar_error) < period / 2})
         print(f"{n:3} ours {ours['bpm']:g} BPM / {ours['start']:.3f} s, yours {ref['bpm']:g} / {ref['start']:.3f}, "
               f"off by {beat_error * 1000:+.0f} ms{'' if rows[-1]['bar_ok'] else ', wrong downbeat'}: {ref['path'].name}")
     print()
-    for label, group in (("MP3", [r for r in rows if r["mp3"]]), ("Other formats", [r for r in rows if not r["mp3"]])):
+    groups = [(f"{g.name} {fmt}", [r for r in rows if r["genre"] == g.id and r["mp3"] == (fmt == "MP3")])
+              for g in genres.discover() for fmt in ("MP3", "other formats")]
+    for label, group in groups:
         if not group:
             continue
         errors = np.array([r["beat_ms"] for r in group])

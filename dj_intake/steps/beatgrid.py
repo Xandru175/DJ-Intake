@@ -17,7 +17,8 @@ ANY_GENRE_BPM = (100, 200)  # where to look for the BPM that does fit, when the 
 REFINE_WINDOW_SECONDS = 0.05  # the beat model works in 20 ms steps; search this far either side, in 1 ms steps
 ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
 GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
-MP3_OFFSET_SECONDS = 0.024  # MP3 only, on top: rekordbox and our decoder start an MP3 at different points
+MP3_OFFSET_SECONDS = 0.024  # 44.1 kHz MP3, on top: rekordbox and our decoder start an MP3 at different points
+MP3_48K_OFFSET_SECONDS = 0.0  # 48 kHz MP3, on top, instead of MP3_OFFSET_SECONDS
 LAME_OFFSET_SECONDS = 0.026  # MP3 with a LAME header, on top again: our decoder skips LAME's encoder delay, rekordbox doesn't
 
 
@@ -69,18 +70,22 @@ def grid_for(path: Path, beats: np.ndarray, downbeats: np.ndarray, bpm_min: floa
     grid = refine(path, fit(beats, downbeats, bpm_min, bpm_max))
     offset = GRID_OFFSET_SECONDS
     if path.suffix.lower() == ".mp3":
-        offset += MP3_OFFSET_SECONDS + (LAME_OFFSET_SECONDS if _has_lame_header(path) else 0)
+        rate, lame = _mp3_details(path)
+        offset += MP3_48K_OFFSET_SECONDS if rate == 48000 else MP3_OFFSET_SECONDS
+        offset += LAME_OFFSET_SECONDS if lame else 0
     bar = 4 * 60 / grid["bpm"]
     return {**grid, "start": round((grid["start"] + offset) % bar, 3)}
 
 
-def _has_lame_header(path: Path) -> bool:
+def _mp3_details(path: Path) -> tuple[int, bool]:
+    """Sample rate, and whether it has a LAME header."""
     from mutagen.mp3 import MP3
 
     try:
-        return (MP3(path).info.encoder_info or "").startswith("LAME")
+        info = MP3(path).info
+        return info.sample_rate, (info.encoder_info or "").startswith("LAME")
     except Exception:
-        return False
+        return 44100, False
 
 
 def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float) -> dict:
