@@ -1,11 +1,14 @@
 # DJ Intake
 
-Takes finished Soulseek downloads and gets them into the music folder and rekordbox 6.
+Takes a playlist link, downloads the tracks you do not have from Soulseek, and gets them into the
+music folder and rekordbox 6.
 
-Run `Setup.bat` once: it installs everything, creates the Soulseek folders and points Nicotine+
-at them (close Nicotine+ first). Then sign in to Nicotine+ with a Soulseek account of your own.
+Run `Setup.bat` once: it installs everything, including slskd (the Soulseek client the intake
+downloads with), and creates the Soulseek folders.
 
-Run `DJ-Intake.bat`. Tick the steps you want, set their values, press Run. Settings are remembered
+Run `DJ-Intake.bat`. Tick the steps you want, set their values, press Run. For downloads, pick any
+Soulseek name and password: a new name makes the account the first time. If Windows asks whether
+slskd may use the network, allow it. Settings are remembered
 in `%APPDATA%\DJ-Intake\settings.json`.
 
 ## Adding a step

@@ -26,6 +26,7 @@ class Wishlist(Step):
         wanted_store.remember(wanted)
         have = library.shared(ctx).names()
         missing = [(a, t) for a, t in wanted if not _in_library(a, t, have)]
+        ctx.shared["missing"] = missing  # what the download step fetches
         output = paths.WISHLIST
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text("".join(f"{a} - {t}\n" for a, t in missing), encoding="utf-8")
