@@ -33,6 +33,8 @@ class Context:
     tracks: list[Track]
     log: Callable[[str], None]
     shared: dict = field(default_factory=dict)
+    genre: object = None  # the Genre chosen for this run
+    genre_values: dict = field(default_factory=dict)  # its settings as typed in the menu
 
 
 class Step:

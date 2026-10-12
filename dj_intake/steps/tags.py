@@ -15,7 +15,7 @@ SPOTIFY_MIX = re.compile(r"\s+-\s+(.*\b(?:mix|edit|remix|dub|version|rework|vip|
 class Tags(Step):
     id = "tags"
     title = "Fix names and tags"
-    description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix)."
+    description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix), sets the genre."
     order = 40
     settings = [Setting("match", "Playlist match at least", 85, "%")]
 
@@ -31,7 +31,7 @@ class Tags(Step):
             if not artist or not title:
                 ctx.log(f"No artist and title found, left as is: {track.path.name}")
                 continue
-            _write_tags(track.path, artist, title)
+            _write_tags(track.path, artist, title, ctx.genre.name if ctx.genre else "")
             new = track.path.with_name(BAD_CHARS.sub("", f"{artist} - {title}") + track.path.suffix.lower())
             if str(new).lower() != str(track.path).lower():
                 new = _free_name(new)
@@ -81,7 +81,7 @@ def _from_playlist(tags, path, trusted, threshold) -> tuple[str, str] | None:
     return want_artist, want_title
 
 
-def _write_tags(path: Path, artist: str, title: str) -> None:
+def _write_tags(path: Path, artist: str, title: str, genre: str) -> None:
     try:
         m = mutagen.File(path, easy=True)
         if m is None:
@@ -89,6 +89,8 @@ def _write_tags(path: Path, artist: str, title: str) -> None:
         if m.tags is None:
             m.add_tags()
         m["artist"], m["title"] = artist, title
+        if genre:
+            m["genre"] = genre
         m.save()
     except Exception:
         pass  # formats without simple tags (some WAV/AIFF) keep the name in the filename only

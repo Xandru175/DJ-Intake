@@ -17,3 +17,9 @@ Spotify needs a developer app owned by a Premium account, and only reads playlis
 collaborate on. Create one at developer.spotify.com/dashboard with the redirect URI
 `http://127.0.0.1:8888/callback` and the Web API ticked, then paste its client ID into the menu.
 The first run opens the browser to sign in; after that it is remembered.
+
+## Adding a genre
+
+Add a module to `dj_intake/genres/` with a `Genre` subclass: an `id`, a `name`, an `order` and its
+own `settings`. It appears in the menu's genre picker, and steps read the chosen one from
+`ctx.genre` and `ctx.genre_values`.

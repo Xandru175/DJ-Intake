@@ -36,7 +36,7 @@ class RekordboxXml(Step):
             state["tracks"][str(track.path)] = {
                 "artist": tags["artist"], "title": tags["title"] or track.path.stem,
                 "duration": round(tags["duration"]), "grid": track.tags.get("grid"),
-                "cues": track.tags.get("cues", []),
+                "cues": track.tags.get("cues", []), "genre": ctx.genre.name if ctx.genre else "",
             }
             state["playlists"].setdefault(day, [])
             if str(track.path) not in state["playlists"][day]:
@@ -77,7 +77,8 @@ def _write(state: dict, output: Path) -> None:
     for n, (path, track) in enumerate(state["tracks"].items(), 1):
         ids[path] = str(n)
         attrs = {"TrackID": str(n), "Name": track["title"], "Artist": track["artist"],
-                 "TotalTime": str(track["duration"]), "Location": location(path)}
+                 "Genre": track.get("genre", ""), "TotalTime": str(track["duration"]),
+                 "Location": location(path)}
         grid = track.get("grid")
         if grid:
             attrs["AverageBpm"] = f"{grid['bpm']:.2f}"

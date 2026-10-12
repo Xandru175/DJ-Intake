@@ -1,30 +1,21 @@
 """Steps shown in the menu but not built yet. Each moves to its own module when built."""
 
-from . import Setting, Step
+from . import Step
 
 
 class Planned(Step):
     built = False
 
 
-class Loudness(Planned):
-    id = "loudness"
-    title = "Normalise loudness"
-    description = "Sets every file to the same level, so the trim never needs touching."
-    order = 50
-    settings = [Setting("offset", "Below auto gain", 3, "dB")]
-
-
 class Beatgrid(Planned):
     id = "beatgrid"
     title = "Beatgrid and BPM"
-    description = "One fixed tempo, first downbeat on bar one."
+    description = "One fixed tempo inside the genre's BPM range, first downbeat on bar one."
     order = 60
 
 
 class Hotcue(Planned):
     id = "hotcue"
     title = "Hotcue before the drop"
-    description = "Flags the ones it is unsure of with a colour."
+    description = "The genre's bar count before the drop. Flags the ones it is unsure of with a colour."
     order = 70
-    settings = [Setting("bars", "Before the drop", 16, "bars")]
