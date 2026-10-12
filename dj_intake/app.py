@@ -115,7 +115,7 @@ class App:
         for setting in settings:
             line = ttk.Frame(parent)
             line.pack(anchor="w", padx=22)
-            if setting.kind != "tick":
+            if setting.kind not in ("tick", "rules"):
                 ttk.Label(line, text=setting.label, width=22).pack(side="left")
             if setting.per_genre:
                 saved_value = self.by_genre[step_id].get(self._genre().id, {}).get(setting.key, setting.default)
@@ -124,6 +124,10 @@ class App:
             value = tk.StringVar(value=str(saved_value))
             if setting.per_genre:
                 self.per_genre.append((step_id, setting, value))
+            if setting.kind == "rules":
+                RulesEditor(line, value)
+                fields[setting.key] = value
+                continue
             if setting.kind == "tick":
                 box = ttk.Checkbutton(line, text=setting.label, variable=value, onvalue="1", offvalue="0")
                 box.pack(side="left")
@@ -275,6 +279,90 @@ class App:
             self.log_box.see("end")
             self.log_box.configure(state="disabled")
         self.root.after(100, self._drain_log)
+
+
+class RulesEditor:
+    """Hotcue rules as rows: event, bars, before or after, slot, colour. Kept as JSON in one value."""
+
+    WHEN = ["before", "after", "on"]
+
+    def __init__(self, parent, value: tk.StringVar):
+        from . import events, palette
+        from .steps.hotcues import NEXT_FREE, SLOTS
+
+        self.value = value
+        self.events = {e.name: e for e in events.discover()}
+        self.ids = {e.id: e.name for e in self.events.values()}
+        self.palette = palette
+        self.slots = list(SLOTS) + [NEXT_FREE]
+        self.colours = palette.PALETTES["mix-in"] + palette.PALETTES["mix-out"]
+        self.frame = ttk.Frame(parent)
+        self.frame.pack(anchor="w")
+        self.rows: list[dict] = []
+        try:
+            rules = json.loads(value.get() or "[]")
+        except ValueError:
+            rules = []
+        for rule in rules:
+            self._add(rule)
+        self.add_button = ttk.Button(self.frame, text="Add hotcue", command=self._add_new)
+        self.add_button.grid(row=1000, column=0, sticky="w", pady=(4, 0))
+        self._save()
+
+    def _add_new(self):
+        event = next(iter(self.events.values()))
+        colour = self.palette.PALETTES[event.purpose][0]
+        self._add({"event": event.id, "bars": 16, "when": "before", "slot": "Next free", "colour": colour})
+        self._save()
+
+    def _add(self, rule: dict):
+        row = len(self.rows)
+        cells = {
+            "event": tk.StringVar(value=self.ids.get(rule["event"], rule["event"])),
+            "bars": tk.StringVar(value=str(rule["bars"])),
+            "when": tk.StringVar(value=rule["when"]),
+            "slot": tk.StringVar(value=rule["slot"]),
+            "colour": tk.StringVar(value=rule["colour"]),
+        }
+        widgets = [
+            ttk.Combobox(self.frame, textvariable=cells["event"], values=list(self.events), state="readonly", width=16),
+            ttk.Entry(self.frame, textvariable=cells["bars"], width=4),
+            ttk.Label(self.frame, text="bars"),
+            ttk.Combobox(self.frame, textvariable=cells["when"], values=self.WHEN, state="readonly", width=7),
+            ttk.Label(self.frame, text="on"),
+            ttk.Combobox(self.frame, textvariable=cells["slot"], values=self.slots, state="readonly", width=9),
+            ttk.Combobox(self.frame, textvariable=cells["colour"], values=self.colours, state="readonly", width=8),
+        ]
+        entry = {"cells": cells, "widgets": widgets}
+        remove = ttk.Button(self.frame, text="Remove", command=lambda: self._remove(entry))
+        widgets.append(remove)
+        for column, widget in enumerate(widgets):
+            widget.grid(row=row, column=column, padx=2, pady=1, sticky="w")
+        for cell in cells.values():
+            cell.trace_add("write", lambda *_: self._save())
+        self.rows.append(entry)
+
+    def _remove(self, entry: dict):
+        for widget in entry["widgets"]:
+            widget.destroy()
+        self.rows.remove(entry)
+        for row, other in enumerate(self.rows):
+            for column, widget in enumerate(other["widgets"]):
+                widget.grid(row=row, column=column)
+        self._save()
+
+    def _save(self):
+        rules = []
+        for entry in self.rows:
+            cells = {k: v.get() for k, v in entry["cells"].items()}
+            event = self.events.get(cells["event"])
+            try:
+                bars = int(cells["bars"])
+            except ValueError:
+                bars = 0
+            rules.append({"event": event.id if event else cells["event"], "bars": bars, "when": cells["when"],
+                          "slot": cells["slot"], "colour": cells["colour"]})
+        self.value.set(json.dumps(rules))
 
 
 class Tooltip:
