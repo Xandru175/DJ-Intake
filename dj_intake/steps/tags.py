@@ -27,7 +27,7 @@ class Tags(Step):
         trusted = wanted.load()
         library = ctx.shared.get("library")
         for track in ctx.tracks:
-            if track.rejected:
+            if track.skip:
                 continue
             tags = audio.read_tags(track.path)
             artist, title = _from_playlist(tags, track.path, trusted, threshold) or _from_file(tags, track.path)

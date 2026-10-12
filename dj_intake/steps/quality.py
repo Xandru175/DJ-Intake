@@ -1,23 +1,23 @@
-from . import Context, Setting, Step
+from . import Context, Step
 from .. import audio
+
+LOWEST_CUTOFF_KHZ = 19.0  # a real 320 kbps MP3 or lossless file has content up to 19.5 kHz or higher
 
 
 class Quality(Step):
     id = "quality"
-    title = "Reject fake 320s"
-    description = "Rejects files whose high frequencies stop early, meaning they were re-encoded from low quality."
+    title = "Check for fake 320s"
+    description = "Holds files whose high frequencies stop early, so you decide after the run."
     order = 20
-    settings = [Setting("cutoff", "Lowest real cutoff", 19.0, "kHz")]
+    optional = False
 
     def run(self, ctx: Context, values: dict) -> None:
-        lowest = float(values["cutoff"])
         for track in ctx.tracks:
-            if track.rejected:
+            if track.skip:
                 continue
             cutoff = audio.cutoff_khz(track.path)
             if cutoff is None:
-                ctx.log(f"Could not read, rejected: {track.path.name}")
-                track.rejected = "Unreadable"
-            elif cutoff < lowest:
-                ctx.log(f"Stops at {cutoff} kHz, rejected: {track.path.name}")
-                track.rejected = "Low quality"
+                ctx.log(f"Could not check quality, kept: {track.path.name}")
+            elif cutoff < LOWEST_CUTOFF_KHZ:
+                ctx.log(f"Stops at {cutoff} kHz, held for your decision: {track.path.name}")
+                track.held = f"stops at {cutoff} kHz"

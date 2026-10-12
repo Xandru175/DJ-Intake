@@ -16,7 +16,7 @@ class Duplicates(Step):
     def run(self, ctx: Context, values: dict) -> None:
         lib = library.shared(ctx, values["folders"])
         for track in ctx.tracks:
-            if track.rejected:
+            if track.skip:
                 continue
             track.record = track.record or library.describe(track.path)
             same = lib.find_same(track.record)

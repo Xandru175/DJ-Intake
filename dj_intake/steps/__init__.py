@@ -26,6 +26,11 @@ class Track:
     tags: dict = field(default_factory=dict)
     record: dict | None = None  # library record: fingerprint, duration, mix
     rejected: str | None = None  # reason, also the reject subfolder name
+    held: str | None = None  # waiting for your decision after the run, left where it is
+
+    @property
+    def skip(self) -> bool:
+        return bool(self.rejected or self.held)
 
 
 @dataclass
@@ -43,6 +48,7 @@ class Step:
     order = 0
     built = True
     default_on = True  # ticked the first time the menu opens
+    optional = True  # False: always runs, no row in the menu
     settings: list[Setting] = []
 
     def run(self, ctx: Context, values: dict) -> None:

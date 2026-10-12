@@ -30,7 +30,7 @@ class RekordboxXml(Step):
         day = time.strftime("%Y-%m-%d")
         added = 0
         for track in ctx.tracks:
-            if track.rejected:
+            if track.skip:
                 continue
             tags = audio.read_tags(track.path)
             state["tracks"][str(track.path)] = {

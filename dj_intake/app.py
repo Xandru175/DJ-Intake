@@ -52,7 +52,8 @@ class App:
         self.genres = genres.discover()
         self._add_genre(frame)
         for step in self.steps:
-            self._add_row(frame, step)
+            if step.optional:
+                self._add_row(frame, step)
         root.after(100, self._drain_log)
 
     def _close(self):
@@ -92,9 +93,19 @@ class App:
         box.pack(anchor="w")
         if not step.built:
             box.state(["disabled"])
-        ttk.Label(row, text=step.description, foreground="gray").pack(anchor="w", padx=22)
+        Tooltip(box, step.description)
 
-        self.fields[step.id] = self._add_fields(row, step.settings, saved, step.built)
+        fields_frame = ttk.Frame(row)
+        self.fields[step.id] = self._add_fields(fields_frame, step.settings, saved, step.built)
+
+        def show_fields(*_):
+            if tick.get():
+                fields_frame.pack(fill="x")
+            else:
+                fields_frame.pack_forget()
+
+        tick.trace_add("write", show_fields)
+        show_fields()
 
     def _add_fields(self, parent, settings, saved: dict, enabled: bool) -> dict[str, tk.StringVar]:
         fields = {}
@@ -144,8 +155,8 @@ class App:
     def _collect_settings(self) -> dict:
         data = {}
         for step in self.steps:
-            values = {k: v.get() for k, v in self.fields[step.id].items()}
-            data[step.id] = {"enabled": self.ticks[step.id].get(), **values}
+            values = {k: v.get() for k, v in self.fields.get(step.id, {}).items()}
+            data[step.id] = {"enabled": self.ticks[step.id].get(), **values} if step.optional else {}
         data["genre"] = {"id": self._genre().id}
         return data
 
@@ -157,20 +168,58 @@ class App:
         self.run_button.state(["disabled"])
         threading.Thread(target=self._run_steps, args=(data,), daemon=True).start()
 
-    def _run_steps(self, data: dict):
-        genre = next(g for g in self.genres if g.id == data["genre"]["id"])
-        ctx = Context(tracks=[], log=self.messages.put, genre=genre)
+    def _run_steps(self, data: dict, ctx: Context | None = None, after: int = -1):
+        """Run every ticked step (and every always-on one) whose order is after `after`."""
+        if ctx is None:
+            genre = next(g for g in self.genres if g.id == data["genre"]["id"])
+            ctx = Context(tracks=[], log=self.messages.put, genre=genre)
         try:
             for step in self.steps:
-                if not (step.built and data[step.id]["enabled"]):
+                if step.order <= after or not step.built:
+                    continue
+                if step.optional and not data[step.id]["enabled"]:
                     continue
                 ctx.log(f"--- {step.title}")
                 step.run(ctx, data[step.id])
+            held = [t for t in ctx.tracks if t.held]
+            if held:
+                ctx.log(f"{len(held)} files held for your decision")
+                self.messages.put(("decide", data, ctx, held))
+                return
             ctx.log("Done")
         except Exception as error:  # surface any step failure in the log, keep the window alive
             ctx.log(f"Stopped: {error}")
-        finally:
-            self.messages.put(None)
+        self.messages.put(None)
+
+    def _decide(self, data: dict, ctx: Context, held: list):
+        """Ask which held files to keep, then finish the run for all of them."""
+        window = tk.Toplevel(self.root)
+        window.title("Possible fake 320s")
+        window.transient(self.root)
+        window.grab_set()
+        frame = ttk.Frame(window, padding=12)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=f"{len(held)} files look re-encoded from low quality.",
+                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, text="Tick the ones to keep. The rest go to the reject folder.").pack(anchor="w", pady=(0, 8))
+        keep = {}
+        for track in held:
+            keep[track.path] = tk.BooleanVar(value=False)
+            ttk.Checkbutton(frame, text=f"{track.path.name}  ({track.held})", variable=keep[track.path]).pack(anchor="w")
+
+        def finish():
+            for track in held:
+                if not keep[track.path].get():
+                    track.rejected = "Low quality"
+                track.held = None
+            window.destroy()
+            ctx.tracks = held
+            ctx.log(f"Kept {sum(v.get() for v in keep.values())}, rejected the rest")
+            quality = next(s for s in self.steps if s.id == "quality")
+            threading.Thread(target=self._run_steps, args=(data, ctx, quality.order), daemon=True).start()
+
+        ttk.Button(frame, text="Done", command=finish).pack(anchor="e", pady=(10, 0))
+        window.protocol("WM_DELETE_WINDOW", finish)
 
     def _drain_log(self):
         while not self.messages.empty():
@@ -178,11 +227,39 @@ class App:
             if line is None:
                 self.run_button.state(["!disabled"])
                 continue
+            if isinstance(line, tuple):
+                self._decide(*line[1:])
+                continue
             self.log_box.configure(state="normal")
             self.log_box.insert("end", line + "\n")
             self.log_box.see("end")
             self.log_box.configure(state="disabled")
         self.root.after(100, self._drain_log)
+
+
+class Tooltip:
+    """A step's description, shown while the pointer is over its tick box."""
+
+    def __init__(self, widget, text: str):
+        self.widget, self.text, self.tip = widget, text, None
+        widget.bind("<Enter>", self.show)
+        widget.bind("<Leave>", self.hide)
+
+    def show(self, _):
+        if not self.text or self.tip:
+            return
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.wm_overrideredirect(True)
+        x = self.widget.winfo_rootx() + 20
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 2
+        self.tip.wm_geometry(f"+{x}+{y}")
+        tk.Label(self.tip, text=self.text, background="#ffffe0", relief="solid", borderwidth=1,
+                 padx=6, pady=3, wraplength=420, justify="left").pack()
+
+    def hide(self, _):
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
 
 
 def main():

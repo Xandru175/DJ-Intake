@@ -19,6 +19,8 @@ class FileIntoLibrary(Step):
         library = ctx.shared.get("library")
         moved = rejected = 0
         for track in ctx.tracks:
+            if track.held:
+                continue
             target = rejects / track.rejected if track.rejected else music
             target.mkdir(parents=True, exist_ok=True)
             dest = _free_name(target / track.path.name)
