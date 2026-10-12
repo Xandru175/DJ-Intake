@@ -39,6 +39,16 @@ class FileIntoLibrary(Step):
             else:
                 moved += 1
         ctx.log(f"Moved {moved} files into {music}, {rejected} into {rejects}")
+        _remove_empty_folders(paths.COMPLETE)
+
+
+def _remove_empty_folders(root: Path) -> None:
+    """Downloads arrive inside the uploader's album folder, which is left empty once filed."""
+    for folder in sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        try:
+            folder.rmdir()  # only succeeds when empty
+        except OSError:
+            pass
 
 
 def _free_name(path: Path) -> Path:
