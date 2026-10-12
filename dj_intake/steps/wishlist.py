@@ -11,7 +11,6 @@ class Wishlist(Step):
     order = 5
     settings = [
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
-        Setting("spotify_client", "Spotify client ID", ""),
     ]
 
     def run(self, ctx: Context, values: dict) -> None:
@@ -31,6 +30,8 @@ class Wishlist(Step):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text("".join(f"{a} - {t}\n" for a, t in missing), encoding="utf-8")
         ctx.log(f"{source.name}: {len(wanted)} tracks, {len(missing)} missing, written to {output}")
+        if source.note:
+            ctx.log(source.note)
 
 
 def _in_library(artist: str, title: str, have: set[tuple[str, str]]) -> bool:

@@ -9,6 +9,7 @@ import pkgutil
 
 class Source:
     name = ""
+    note = ""  # set by tracks() when the result is worth a warning, such as a track limit
 
     def accepts(self, text: str) -> bool:
         raise NotImplementedError
