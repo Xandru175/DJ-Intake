@@ -2,6 +2,9 @@
 
 Takes finished Soulseek downloads and gets them into the music folder and rekordbox 6.
 
+Run `Setup.bat` once: it installs everything, creates the Soulseek folders and points Nicotine+
+at them (close Nicotine+ first). Then sign in to Nicotine+ with a Soulseek account of your own.
+
 Run `DJ-Intake.bat`. Tick the steps you want, set their values, press Run. Settings are remembered
 in `%APPDATA%\DJ-Intake\settings.json`.
 
