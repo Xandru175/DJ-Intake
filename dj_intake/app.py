@@ -116,33 +116,17 @@ class App:
         return fields
 
     def _add_genre(self, parent):
-        saved = self.saved.get("genre", {})
-        self.genre_values = saved.get("values", {})  # every genre's settings, kept when switching
         names = [g.name for g in self.genres]
-        chosen = next((g.name for g in self.genres if g.id == saved.get("id")), names[0])
+        saved = self.saved.get("genre", {}).get("id")
+        chosen = next((g.name for g in self.genres if g.id == saved), names[0])
         line = ttk.Frame(parent)
-        line.pack(fill="x", pady=(0, 6))
+        line.pack(fill="x", pady=(0, 10))
         ttk.Label(line, text="Genre of this batch", font=("Segoe UI", 10, "bold")).pack(side="left")
         self.genre_name = tk.StringVar(value=chosen)
-        picker = ttk.Combobox(line, textvariable=self.genre_name, values=names, state="readonly", width=20)
-        picker.pack(side="left", padx=8)
-        picker.bind("<<ComboboxSelected>>", lambda _: self._show_genre())
-        self.genre_frame = ttk.Frame(parent)
-        self.genre_frame.pack(fill="x", pady=(0, 8))
-        self.genre_fields = {}
-        self._show_genre()
+        ttk.Combobox(line, textvariable=self.genre_name, values=names, state="readonly", width=20).pack(side="left", padx=8)
 
     def _genre(self):
         return next(g for g in self.genres if g.name == self.genre_name.get())
-
-    def _show_genre(self):
-        if self.genre_fields:
-            self.genre_values[self._shown_genre] = {k: v.get() for k, v in self.genre_fields.items()}
-        for child in self.genre_frame.winfo_children():
-            child.destroy()
-        genre = self._genre()
-        self._shown_genre = genre.id
-        self.genre_fields = self._add_fields(self.genre_frame, genre.settings, self.genre_values.get(genre.id, {}), True)
 
     def _browse(self, value: tk.StringVar):
         chosen = filedialog.askopenfilename(filetypes=[("Playlist CSV", "*.csv"), ("All files", "*.*")])
@@ -154,9 +138,7 @@ class App:
         for step in self.steps:
             values = {k: v.get() for k, v in self.fields[step.id].items()}
             data[step.id] = {"enabled": self.ticks[step.id].get(), **values}
-        genre = self._genre()
-        self.genre_values[genre.id] = {k: v.get() for k, v in self.genre_fields.items()}
-        data["genre"] = {"id": genre.id, "values": self.genre_values}
+        data["genre"] = {"id": self._genre().id}
         return data
 
     def run(self):
@@ -169,8 +151,7 @@ class App:
 
     def _run_steps(self, data: dict):
         genre = next(g for g in self.genres if g.id == data["genre"]["id"])
-        ctx = Context(tracks=[], log=self.messages.put, genre=genre,
-                      genre_values=data["genre"]["values"][genre.id])
+        ctx = Context(tracks=[], log=self.messages.put, genre=genre)
         try:
             for step in self.steps:
                 if not (step.built and data[step.id]["enabled"]):

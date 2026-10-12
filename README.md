@@ -21,5 +21,5 @@ The first run opens the browser to sign in; after that it is remembered.
 ## Adding a genre
 
 Add a module to `dj_intake/genres/` with a `Genre` subclass: an `id`, a `name`, an `order` and its
-own `settings`. It appears in the menu's genre picker, and steps read the chosen one from
-`ctx.genre` and `ctx.genre_values`.
+analysis values (BPM range, bars before the drop). It appears in the menu's genre picker; the
+values are tuned in code only. Steps read the chosen genre from `ctx.genre`.

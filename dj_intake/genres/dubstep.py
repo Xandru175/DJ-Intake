@@ -1,12 +1,10 @@
-from . import Genre, Setting
+from . import Genre
 
 
 class Dubstep(Genre):
     id = "dubstep"
     name = "Dubstep"
     order = 20
-    settings = [
-        Setting("bpm_min", "Lowest BPM", 135, "BPM"),
-        Setting("bpm_max", "Highest BPM", 150, "BPM"),
-        Setting("cue_bars", "Hotcue before the drop", 16, "bars"),
-    ]
+    bpm_min = 135
+    bpm_max = 150
+    cue_bars = 16

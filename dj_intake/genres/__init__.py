@@ -1,20 +1,20 @@
-"""Genre profiles. Each module holds a Genre subclass with its own analysis settings.
+"""Genre profiles. Each module holds a Genre subclass with its own analysis values.
 
-The menu asks for the genre of each run and shows that genre's settings. Adding a
-genre means adding a module here.
+The menu asks for the genre of each run; the values are tuned here in code, not in
+the menu. Adding a genre means adding a module here.
 """
 
 import importlib
 import pkgutil
-
-from ..steps import Setting
 
 
 class Genre:
     id = ""
     name = ""
     order = 0
-    settings: list[Setting] = []
+    bpm_min = 0  # BPM; the beatgrid never picks a tempo outside this range
+    bpm_max = 0
+    cue_bars = 16  # bars from the hotcue to the drop
 
 
 def discover() -> list[Genre]:
