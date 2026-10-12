@@ -22,8 +22,10 @@ def load_saved() -> dict:
 
 
 def save(data: dict) -> None:
+    """Merge data into the saved settings, so saving one part never drops another."""
+    merged = {**load_saved(), **data}
     SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    SETTINGS_FILE.write_text(json.dumps(merged, indent=2), encoding="utf-8")
 
 
 class App:
@@ -36,7 +38,8 @@ class App:
         self.messages: queue.Queue[str] = queue.Queue()
 
         root.title("DJ Intake")
-        root.geometry("760x900")
+        root.geometry(self.saved.get("window", "760x900"))
+        root.protocol("WM_DELETE_WINDOW", self._close)
 
         # Run button and log stay fixed at the bottom; the steps scroll above them.
         bottom = ttk.Frame(root, padding=(12, 0, 12, 12))
@@ -51,6 +54,11 @@ class App:
         for step in self.steps:
             self._add_row(frame, step)
         root.after(100, self._drain_log)
+
+    def _close(self):
+        if self.root.state() == "normal":  # a maximised or minimised size is not a preference
+            save({"window": self.root.geometry()})
+        self.root.destroy()
 
     def _scroll_area(self, root) -> ttk.Frame:
         holder = ttk.Frame(root)
