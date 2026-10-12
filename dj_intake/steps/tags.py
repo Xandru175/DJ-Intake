@@ -9,8 +9,8 @@ from .. import audio, wanted
 
 JUNK = re.compile(r"^\s*\d{1,3}\s*[-._)]\s*|\s*[\[(](?:www\.|https?:|free\s*download|\d{3}\s*kbps)[^\])]*[\])]", re.I)
 BAD_CHARS = re.compile(r'[<>:"/\\|?*]')  # not allowed in Windows filenames
-AUTO_MATCH = 0.50  # this similar to a playlist track or more: use the playlist's name
-ASK_MATCH = 0.30  # from here up to AUTO_MATCH: ask in the decision window; below: name from the file
+AUTO_MATCH = 0.80  # this similar to a playlist track or more: use the playlist's name
+ASK_MATCH = 0.50  # from here up to AUTO_MATCH: ask in the decision window; below: name from the file
 SPOTIFY_MIX = re.compile(r"\s+-\s+(.*\b(?:mix|edit|remix|dub|version|rework|vip|bootleg|flip)\b.*)$", re.I)
 
 
