@@ -15,6 +15,7 @@ from . import Context, Step
 FIT_AT_LEAST = 0.5  # how well beats must line up with the genre's best BPM (0 to 1); below: ask
 ANY_GENRE_BPM = (100, 200)  # where to look for the BPM that does fit, when the genre's range doesn't
 REFINE_WINDOW_SECONDS = 0.05  # the beat model works in 20 ms steps; search this far either side, in 1 ms steps
+BUSIEST_BARS = 0.5  # share of bars, by drum-hit energy, the millisecond pass listens to
 ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
 GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
 MP3_OFFSET_SECONDS = 0.024  # MP3, on top: rekordbox and our decoder start an MP3 at different points
@@ -117,13 +118,22 @@ def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float
 
 
 def refine(path: Path, grid: dict) -> dict:
-    """Slide the grid, BPM fixed, to where it lands hardest on the drum hits, to the millisecond."""
+    """Slide the grid, BPM fixed, to where it lands hardest on the drum hits, to the millisecond.
+
+    Only the busiest bars count (the drops and main sections), so a pulsing synth in an
+    intro or breakdown can't pull the grid off the drums.
+    """
     onsets, hop, lag = onset_curve(path)
     period = 60 / grid["bpm"]
+    frames = np.arange(len(onsets))
+    beats = (grid["start"] % period) + np.arange(0, len(onsets) * hop, period)
+    bar_energy = np.add.reduceat(onsets, np.minimum((beats[::4] / hop).astype(int), len(onsets) - 1))
+    busy_bars = np.flatnonzero(bar_energy >= np.quantile(bar_energy, 1 - BUSIEST_BARS))
+    keep = np.isin(np.arange(len(beats)) // 4, busy_bars)
     best, best_score = grid["start"], -1.0
     for shift in np.arange(-REFINE_WINDOW_SECONDS, REFINE_WINDOW_SECONDS + 1e-9, ONSET_HOP_SECONDS):
-        times = (grid["start"] + shift) % period + np.arange(0, len(onsets) * hop, period)
-        score = float(np.interp((times - lag) / hop, np.arange(len(onsets)), onsets).sum())
+        times = beats[keep] + shift
+        score = float(np.interp((times - lag) / hop, frames, onsets).sum())
         if score > best_score:
             best, best_score = grid["start"] + shift, score
     return {**grid, "start": round(float(best % (4 * period)), 3)}
