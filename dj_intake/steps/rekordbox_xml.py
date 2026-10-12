@@ -12,8 +12,8 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from . import Context, Setting, Step
-from .. import audio
+from . import Context, Step
+from .. import audio, paths
 
 STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "rekordbox_tracks.json"
 
@@ -23,7 +23,6 @@ class RekordboxXml(Step):
     title = "Rekordbox XML"
     description = "Writes the XML that rekordbox imports: one playlist per day, with grids and cues."
     order = 90
-    settings = [Setting("output", "XML file", r"F:\Soulseek\DJ-Intake.xml")]
 
     def run(self, ctx: Context, values: dict) -> None:
         state = _load()
@@ -47,7 +46,7 @@ class RekordboxXml(Step):
         state["playlists"] = {d: [p for p in ps if p in state["tracks"]] for d, ps in state["playlists"].items()}
         state["playlists"] = {d: ps for d, ps in state["playlists"].items() if ps}
         _save(state)
-        output = Path(values["output"])
+        output = paths.XML
         output.parent.mkdir(parents=True, exist_ok=True)
         _write(state, output)
         ctx.log(f"Added {added} tracks to playlist DJ Intake / {day} in {output}")

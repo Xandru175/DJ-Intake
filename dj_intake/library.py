@@ -106,10 +106,9 @@ class Library:
                 out.write(json.dumps(record) + "\n")
 
 
-def shared(ctx, folders_text: str) -> Library:
+def shared(ctx, folders: list[Path]) -> Library:
     """One library index per run, shared by every step that needs it."""
     if "library" not in ctx.shared:
-        folders = [Path(f.strip()) for f in folders_text.split(";") if f.strip()]
         library = Library(folders)
         library.refresh(ctx.log)
         ctx.shared["library"] = library

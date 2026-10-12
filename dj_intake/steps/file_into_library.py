@@ -1,7 +1,7 @@
 import shutil
 from pathlib import Path
 
-from . import Context, Setting, Step
+from . import Context, Step
 from .. import paths
 
 
@@ -10,12 +10,9 @@ class FileIntoLibrary(Step):
     title = "Move into music folder"
     description = "Accepted files go to the music folder, rejected ones to a folder per reason. Nothing is overwritten."
     order = 80
-    settings = [
-        Setting("folder", "Music folder", r"F:\Music"),
-    ]
 
     def run(self, ctx: Context, values: dict) -> None:
-        music, rejects = Path(values["folder"]), paths.REJECTED
+        music, rejects = paths.MUSIC, paths.REJECTED
         library = ctx.shared.get("library")
         moved = rejected = 0
         for track in ctx.tracks:

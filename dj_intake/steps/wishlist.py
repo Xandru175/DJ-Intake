@@ -1,8 +1,7 @@
 from pathlib import Path
 
 from . import Context, Setting, Step
-from .. import audio, library, sources, wanted as wanted_store
-from .duplicates import LIBRARY_FOLDERS
+from .. import audio, library, paths, sources, wanted as wanted_store
 
 
 class Wishlist(Step):
@@ -12,7 +11,6 @@ class Wishlist(Step):
     order = 5
     settings = [
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
-        Setting("output", "Wishlist file", r"F:\Soulseek\Wishlist.txt"),
         Setting("spotify_client", "Spotify client ID", ""),
     ]
 
@@ -27,9 +25,9 @@ class Wishlist(Step):
             return
         wanted = source.tracks(text, values)
         wanted_store.remember(wanted)
-        have = library.shared(ctx, LIBRARY_FOLDERS).names()
+        have = library.shared(ctx, paths.LIBRARY).names()
         missing = [(a, t) for a, t in wanted if not _in_library(a, t, have)]
-        output = Path(values["output"])
+        output = paths.WISHLIST
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text("".join(f"{a} - {t}\n" for a, t in missing), encoding="utf-8")
         ctx.log(f"{source.name}: {len(wanted)} tracks, {len(missing)} missing, written to {output}")

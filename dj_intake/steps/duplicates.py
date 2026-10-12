@@ -1,9 +1,7 @@
 from pathlib import Path
 
 from . import Context, Step
-from .. import library
-
-LIBRARY_FOLDERS = r"F:\Music"  # separate several with ;
+from .. import library, paths
 
 
 class Duplicates(Step):
@@ -16,7 +14,7 @@ class Duplicates(Step):
     reject_folder = "Duplicate"
 
     def run(self, ctx: Context, values: dict) -> None:
-        lib = library.shared(ctx, LIBRARY_FOLDERS)
+        lib = library.shared(ctx, paths.LIBRARY)
         for track in ctx.tracks:
             if track.skip:
                 continue
