@@ -27,14 +27,15 @@ CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY = 0x00004000
 
 _process: subprocess.Popen | None = None
-_signed_in_as: tuple[str, str] | None = None
+_signed_in_as: tuple | None = None
 _starting = threading.Lock()  # slskd turns away a search started while another is being started
 
 
 def start(username: str, password: str) -> None:
     """Start slskd signed in as username, or keep the one already running with the same sign-in."""
     global _process, _signed_in_as
-    if _process and _process.poll() is None and _signed_in_as == (username, password):
+    signed_in_as = (username, password, paths.ROOT)  # a moved downloads folder needs a restart too
+    if _process and _process.poll() is None and _signed_in_as == signed_in_as:
         return
     stop()
     if not EXE.exists():
@@ -48,7 +49,7 @@ def start(username: str, password: str) -> None:
     log = open(APP_DIR / "slskd.log", "w", encoding="utf-8")
     _process = subprocess.Popen([str(EXE)], env=env, stdout=log, stderr=subprocess.STDOUT,
                                 creationflags=CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY)
-    _signed_in_as = (username, password)
+    _signed_in_as = signed_in_as
     _wait(lambda: _get("/server") is not None, START_SECONDS, "Soulseek did not start. Details in " + str(log.name))
     _wait(lambda: (_get("/server") or {}).get("isLoggedIn"), SIGN_IN_SECONDS,
           "Could not sign in to Soulseek. If the name is new, someone may already have it: try another name. "

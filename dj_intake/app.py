@@ -1,17 +1,16 @@
 """The menu: one row per step, a tick box, its settings, and a Run button."""
 
 import json
-import os
 import queue
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import genres
+from . import genres, paths
 from .steps import Context, discover
 
-SETTINGS_FILE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "settings.json"
+SETTINGS_FILE = paths.SETTINGS
 
 
 def load_saved() -> dict:
@@ -54,6 +53,7 @@ class App:
         frame = self._scroll_area(root)
         self.genres = genres.discover()
         self._add_genre(frame)
+        self._add_work_folder(frame)
         for step in self.steps:
             if step.optional:
                 self._add_row(frame, step)
@@ -161,6 +161,15 @@ class App:
         picker.pack(side="left", padx=8)
         picker.bind("<<ComboboxSelected>>", lambda _: self._switch_genre())
 
+    def _add_work_folder(self, parent):
+        line = ttk.Frame(parent)
+        line.pack(fill="x", pady=(0, 10))
+        ttk.Label(line, text="Downloads folder", font=("Segoe UI", 10, "bold")).pack(side="left")
+        self.work_folder = tk.StringVar(value=str(paths.ROOT))
+        ttk.Entry(line, textvariable=self.work_folder, width=40).pack(side="left", padx=8)
+        ttk.Button(line, text="Browse", command=lambda: self._browse(self.work_folder, "folder")).pack(side="left")
+        Tooltip(line, "Where downloads land before they are checked and filed, with the wishlist and the rekordbox XML.")
+
     def _remember_genre_values(self):
         for step_id, setting, value in self.per_genre:
             self.by_genre[step_id].setdefault(self.shown_genre, {})[setting.key] = value.get()
@@ -191,6 +200,7 @@ class App:
             if self.by_genre[step.id]:
                 data[step.id]["by_genre"] = self.by_genre[step.id]
         data["genre"] = {"id": self._genre().id}
+        data["work_folder"] = self.work_folder.get().strip() or str(paths.DEFAULT)
         return data
 
     def run(self):
@@ -199,6 +209,11 @@ class App:
         problems = [f"{step.title}: {problem}" for step in self.steps
                     if step.built and (not step.optional or data[step.id]["enabled"])
                     for problem in [step.check(data[step.id])] if problem]
+        try:
+            paths.use(Path(data["work_folder"]))
+            paths.create()
+        except OSError:
+            problems.insert(0, f"Downloads folder can't be made: {data['work_folder']}")
         if problems:
             messagebox.showwarning("Before running", "\n".join(problems), parent=self.root)
             return

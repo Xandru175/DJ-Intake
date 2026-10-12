@@ -4,7 +4,8 @@ Takes a playlist link, downloads the tracks you do not have from Soulseek, and g
 music folder and rekordbox 6.
 
 Run `Setup.bat` once: it installs everything, including slskd (the Soulseek client the intake
-downloads with), and creates the Soulseek folders.
+downloads with), and creates the downloads folder in your Music folder. The menu's Downloads
+folder field moves it.
 
 Run `DJ-Intake.bat`. Tick the steps you want, set their values, press Run. For downloads, pick any
 Soulseek name and password: a new name makes the account the first time. If Windows asks whether
