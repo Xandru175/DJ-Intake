@@ -15,9 +15,12 @@ SPOTIFY_MIX = re.compile(r"\s+-\s+(.*\b(?:mix|edit|remix|dub|version|rework|vip|
 class Tags(Step):
     id = "tags"
     title = "Fix names and tags"
-    description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix), sets the genre."
+    description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix)."
     order = 40
-    settings = [Setting("match", "Playlist match at least", 85, "%")]
+    settings = [
+        Setting("match", "Playlist match at least", 85, "%"),
+        Setting("write_genre", "Write genre (file tag and rekordbox)", "0", kind="tick"),
+    ]
 
     def run(self, ctx: Context, values: dict) -> None:
         threshold = float(values["match"]) / 100
@@ -31,7 +34,9 @@ class Tags(Step):
             if not artist or not title:
                 ctx.log(f"No artist and title found, left as is: {track.path.name}")
                 continue
-            _write_tags(track.path, artist, title, ctx.genre.name if ctx.genre else "")
+            genre = ctx.genre.name if ctx.genre and values.get("write_genre") == "1" else ""
+            track.tags["genre"] = genre
+            _write_tags(track.path, artist, title, genre)
             new = track.path.with_name(BAD_CHARS.sub("", f"{artist} - {title}") + track.path.suffix.lower())
             if str(new).lower() != str(track.path).lower():
                 new = _free_name(new)

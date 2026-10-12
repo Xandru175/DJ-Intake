@@ -74,8 +74,16 @@ class App:
         for setting in settings:
             line = ttk.Frame(parent)
             line.pack(anchor="w", padx=22)
-            ttk.Label(line, text=setting.label, width=22).pack(side="left")
+            if setting.kind != "tick":
+                ttk.Label(line, text=setting.label, width=22).pack(side="left")
             value = tk.StringVar(value=str(saved.get(setting.key, setting.default)))
+            if setting.kind == "tick":
+                box = ttk.Checkbutton(line, text=setting.label, variable=value, onvalue="1", offvalue="0")
+                box.pack(side="left")
+                if not enabled:
+                    box.state(["disabled"])
+                fields[setting.key] = value
+                continue
             entry = ttk.Entry(line, textvariable=value, width=30 if setting.unit == "" else 8,
                               show="*" if setting.kind == "secret" else "")
             entry.pack(side="left")

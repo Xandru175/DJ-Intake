@@ -36,7 +36,7 @@ class RekordboxXml(Step):
             state["tracks"][str(track.path)] = {
                 "artist": tags["artist"], "title": tags["title"] or track.path.stem,
                 "duration": round(tags["duration"]), "grid": track.tags.get("grid"),
-                "cues": track.tags.get("cues", []), "genre": ctx.genre.name if ctx.genre else "",
+                "cues": track.tags.get("cues", []), "genre": track.tags.get("genre", ""),
             }
             state["playlists"].setdefault(day, [])
             if str(track.path) not in state["playlists"][day]:

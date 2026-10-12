@@ -17,7 +17,7 @@ class Setting:
     label: str
     default: object
     unit: str = ""
-    kind: str = "text"  # text, file (adds a Browse button) or secret (hidden)
+    kind: str = "text"  # text, file (adds a Browse button), secret (hidden) or tick (a tick box, "1" or "0")
 
 
 @dataclass
