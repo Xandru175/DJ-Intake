@@ -3,7 +3,7 @@ from pathlib import Path
 from . import Context, Setting, Step
 from .. import library
 
-LIBRARY_FOLDERS = r"F:\Music; F:\HouseMusic; F:\UKG"
+LIBRARY_FOLDERS = r"F:\Music"
 
 
 class Duplicates(Step):
