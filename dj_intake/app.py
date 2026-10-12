@@ -36,22 +36,42 @@ class App:
         self.messages: queue.Queue[str] = queue.Queue()
 
         root.title("DJ Intake")
-        frame = ttk.Frame(root, padding=12)
-        frame.pack(fill="both", expand=True)
+        root.geometry("760x900")
 
+        # Run button and log stay fixed at the bottom; the steps scroll above them.
+        bottom = ttk.Frame(root, padding=(12, 0, 12, 12))
+        bottom.pack(side="bottom", fill="x")
+        self.run_button = ttk.Button(bottom, text="Run", command=self.run)
+        self.run_button.pack(anchor="e", pady=(8, 4))
+        self.log_box = tk.Text(bottom, height=10, width=80, state="disabled")
+        self.log_box.pack(fill="x")
+
+        frame = self._scroll_area(root)
         self.genres = genres.discover()
         self._add_genre(frame)
         for step in self.steps:
             self._add_row(frame, step)
-
-        buttons = ttk.Frame(frame)
-        buttons.pack(fill="x", pady=(8, 4))
-        self.run_button = ttk.Button(buttons, text="Run", command=self.run)
-        self.run_button.pack(side="right")
-
-        self.log_box = tk.Text(frame, height=12, width=80, state="disabled")
-        self.log_box.pack(fill="both", expand=True)
         root.after(100, self._drain_log)
+
+    def _scroll_area(self, root) -> ttk.Frame:
+        holder = ttk.Frame(root)
+        holder.pack(side="top", fill="both", expand=True)
+        canvas = tk.Canvas(holder, highlightthickness=0)
+        bar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        inner = ttk.Frame(canvas, padding=12)
+        window = canvas.create_window((0, 0), window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
+
+        def wheel(event):
+            if canvas.winfo_containing(event.x_root, event.y_root) is not self.log_box:
+                canvas.yview_scroll(int(-event.delta / 120), "units")
+
+        root.bind_all("<MouseWheel>", wheel)
+        return inner
 
     def _add_row(self, parent, step):
         saved = self.saved.get(step.id, {})
