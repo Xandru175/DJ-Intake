@@ -1,10 +1,11 @@
 import time
 from pathlib import Path
 
-from . import Context, Setting, Step, Track
+from . import Context, Step, Track
 from .. import paths
 
 AUDIO = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".alac", ".ogg"}
+SETTLE_SECONDS = 5  # skip files changed this recently, in case one is still being moved in
 
 
 class Collect(Step):
@@ -12,16 +13,14 @@ class Collect(Step):
     title = "Pick up finished downloads"
     description = "Takes audio files from the downloads folder that have stopped growing."
     order = 10
-    settings = [
-        Setting("settle", "Unchanged for", 10, "seconds"),
-    ]
+    optional = False
 
     def run(self, ctx: Context, values: dict) -> None:
         folder = paths.COMPLETE
         if not folder.is_dir():
             ctx.log(f"Downloads folder not found: {folder}. Run Setup.bat to create it.")
             return
-        settle = float(values["settle"])
+        settle = SETTLE_SECONDS
         now = time.time()
         for path in sorted(folder.rglob("*")):
             if path.suffix.lower() not in AUDIO or not path.is_file():
