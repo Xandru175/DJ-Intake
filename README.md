@@ -9,9 +9,9 @@ folder field moves it.
 
 Run `DJ-Intake.bat`. Tick the steps you want, set their values, press Run. For downloads, pick any
 Soulseek name and password: a new name makes the account the first time. If Windows asks whether
-slskd may use the network, allow it. Tracks go straight into rekordbox, in the playlist you name: if rekordbox is open, the
-run asks you to quit it first. Settings are remembered
-in `%APPDATA%\DJ-Intake\settings.json`.
+slskd may use the network, allow it. Tracks go straight into rekordbox, in the playlist you name:
+if rekordbox is open, the run asks you to quit it first. Settings are remembered in
+`%APPDATA%\DJ-Intake\settings.json`.
 
 ## Adding a step
 
