@@ -54,6 +54,7 @@ class Step:
     default_on = True  # ticked the first time the menu opens
     optional = True  # False: always runs, no row in the menu
     hold_title = ""  # heading for files this step holds, in the decision window
+    hold_hint = "Ticked: keep. Unticked: rejected."  # what ticking means, under the heading
     reject_folder = ""  # where held files you do not keep go
 
     def hold(self, track: "Track", reason: str) -> bool:
@@ -62,6 +63,13 @@ class Step:
             return False
         track.held, track.held_by = reason, self.id
         return True
+
+    def decided(self, track: "Track", ticked: bool) -> None:
+        """Apply your choice from the decision window. By default ticked keeps, unticked rejects."""
+        if ticked:
+            track.cleared.add(self.id)
+        else:
+            track.rejected = self.reject_folder
     settings: list[Setting] = []
 
     def check(self, values: dict) -> str:

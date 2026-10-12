@@ -236,13 +236,13 @@ class App:
         window.grab_set()
         frame = ttk.Frame(window, padding=12)
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="Tick the files to keep. The rest go to the reject folder.").pack(anchor="w")
         checks = {s.id: s for s in self.steps}
         keep = {}
         for check_id in dict.fromkeys(t.held_by for t in held):
             group = [t for t in held if t.held_by == check_id]
             ttk.Label(frame, text=f"{checks[check_id].hold_title} ({len(group)})",
-                      font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 2))
+                      font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
+            ttk.Label(frame, text=checks[check_id].hold_hint, foreground="gray").pack(anchor="w", pady=(0, 2))
             for track in group:
                 keep[track.path] = tk.BooleanVar(value=False)
                 ttk.Checkbutton(frame, text=f"{track.path.name}  ({track.held})",
@@ -250,14 +250,11 @@ class App:
 
         def finish():
             for track in held:
-                if keep[track.path].get():
-                    track.cleared.add(track.held_by)
-                else:
-                    track.rejected = checks[track.held_by].reject_folder
+                checks[track.held_by].decided(track, keep[track.path].get())
                 track.held = track.held_by = None
             window.destroy()
             ctx.tracks = held
-            ctx.log(f"Kept {sum(v.get() for v in keep.values())}, rejected the rest")
+            ctx.log(f"Decided {len(held)} files")
             collect = next(s for s in self.steps if s.id == "collect")
             threading.Thread(target=self._run_steps, args=(data, ctx, collect.order), daemon=True).start()
 

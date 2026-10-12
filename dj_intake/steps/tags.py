@@ -8,7 +8,9 @@ from . import Context, Setting, Step
 from .. import audio, wanted
 
 JUNK = re.compile(r"^\s*\d{1,3}\s*[-._)]\s*|\s*[\[(](?:www\.|https?:|free\s*download|\d{3}\s*kbps)[^\])]*[\])]", re.I)
-BAD_CHARS = re.compile(r'[<>:"/\|?*]')
+BAD_CHARS = re.compile(r'[<>:"/\\|?*]')  # not allowed in Windows filenames
+AUTO_MATCH = 0.50  # this similar to a playlist track or more: use the playlist's name
+ASK_MATCH = 0.30  # from here up to AUTO_MATCH: ask in the decision window; below: name from the file
 SPOTIFY_MIX = re.compile(r"\s+-\s+(.*\b(?:mix|edit|remix|dub|version|rework|vip|bootleg|flip)\b.*)$", re.I)
 
 
@@ -17,20 +19,38 @@ class Tags(Step):
     title = "Fix names and tags"
     description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix)."
     order = 40
+    hold_title = "Check these names"
+    hold_hint = "Ticked: use the playlist's name. Unticked: keep the name from the file."
     settings = [
-        Setting("match", "Playlist match at least", 85, "%"),
         Setting("write_genre", "Write genre (file tag and rekordbox)", "0", kind="tick"),
     ]
 
+    def decided(self, track, ticked: bool) -> None:
+        track.cleared.add(self.id)
+        track.tags["use_playlist_name"] = ticked
+
     def run(self, ctx: Context, values: dict) -> None:
-        threshold = float(values["match"]) / 100
         trusted = wanted.load()
         library = ctx.shared.get("library")
         for track in ctx.tracks:
             if track.skip:
                 continue
             tags = audio.read_tags(track.path)
-            artist, title = _from_playlist(tags, track.path, trusted, threshold) or _from_file(tags, track.path)
+            artist, title = _from_file(tags, track.path)
+            if self.id in track.cleared:
+                if track.tags.get("use_playlist_name"):
+                    artist, title = track.tags["suggested"]
+            elif trusted:
+                suggested, score = _from_playlist(tags, track.path, trusted)
+                if score >= AUTO_MATCH:
+                    artist, title = suggested
+                elif score >= ASK_MATCH:
+                    track.tags["suggested"] = suggested
+                    self.hold(track, f"{score:.0%} like {suggested[0]} - {suggested[1]}")
+                    ctx.log(f"Name needs your decision: {track.path.name}")
+                    continue
+                else:
+                    ctx.log(f"Closest playlist match only {score:.0%}, named from the file: {track.path.name}")
             if not artist or not title:
                 ctx.log(f"No artist and title found, left as is: {track.path.name}")
                 continue
@@ -63,17 +83,20 @@ def _from_file(tags: dict, path: Path) -> tuple[str, str]:
     return tags["artist"].strip(), tags["title"].strip() or stem
 
 
-def _from_playlist(tags, path, trusted, threshold) -> tuple[str, str] | None:
+def _from_playlist(tags, path, trusted) -> tuple[tuple[str, str], float]:
+    """The closest playlist track, named in DJ style, and how similar it is (0 to 1)."""
     artist, title = _from_file(tags, path)
     have = audio.normalise(f"{artist} {title}")
     have_mix = audio.mix_tag(title, path.name)
-    best, best_score = None, threshold
+    best, best_score = trusted[0], -1.0
     for want_artist, want_title in trusted:
         score = SequenceMatcher(None, have, audio.normalise(f"{want_artist} {want_title}")).ratio()
-        if score >= best_score:
+        if score > best_score:
             best, best_score = (want_artist, want_title), score
-    if not best:
-        return None
+    return _dj_name(best, title, have_mix), best_score
+
+
+def _dj_name(best, title, have_mix) -> tuple[str, str]:
     want_artist, want_title = best
     base = SPOTIFY_MIX.sub("", want_title)
     mix = SPOTIFY_MIX.search(want_title)
