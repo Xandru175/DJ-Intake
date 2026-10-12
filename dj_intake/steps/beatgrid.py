@@ -15,7 +15,8 @@ from . import Context, Step
 REFINE_WINDOW_SECONDS = 0.05  # the beat model works in 20 ms steps; search this far either side, in 1 ms steps
 ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
 GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
-MP3_OFFSET_SECONDS = 0.024  # MP3 only, on top: rekordbox keeps the encoder delay our decoder removes
+MP3_OFFSET_SECONDS = 0.024  # MP3 only, on top: rekordbox and our decoder start an MP3 at different points
+LAME_OFFSET_SECONDS = 0.026  # MP3 with a LAME header, on top again: our decoder skips LAME's encoder delay, rekordbox doesn't
 
 
 class Beatgrid(Step):
@@ -52,9 +53,20 @@ def detect(ctx: Context, path: Path) -> tuple[np.ndarray, np.ndarray]:
 def grid_for(path: Path, beats: np.ndarray, downbeats: np.ndarray, genre) -> dict:
     """The grid rekordbox should get: fitted, refined to the millisecond, then offset to rekordbox's timeline."""
     grid = refine(path, fit(beats, downbeats, genre.bpm_min, genre.bpm_max))
-    offset = GRID_OFFSET_SECONDS + (MP3_OFFSET_SECONDS if path.suffix.lower() == ".mp3" else 0)
+    offset = GRID_OFFSET_SECONDS
+    if path.suffix.lower() == ".mp3":
+        offset += MP3_OFFSET_SECONDS + (LAME_OFFSET_SECONDS if _has_lame_header(path) else 0)
     bar = 4 * 60 / grid["bpm"]
     return {**grid, "start": round((grid["start"] + offset) % bar, 3)}
+
+
+def _has_lame_header(path: Path) -> bool:
+    from mutagen.mp3 import MP3
+
+    try:
+        return (MP3(path).info.encoder_info or "").startswith("LAME")
+    except Exception:
+        return False
 
 
 def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float) -> dict:
