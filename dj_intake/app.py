@@ -55,7 +55,7 @@ class App:
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=3)
 
-        tick = tk.BooleanVar(value=saved.get("enabled", step.built) and step.built)
+        tick = tk.BooleanVar(value=saved.get("enabled", step.default_on) and step.built)
         self.ticks[step.id] = tick
         title = step.title if step.built else f"{step.title} (not built yet)"
         box = ttk.Checkbutton(row, text=title, variable=tick)

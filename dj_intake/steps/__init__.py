@@ -41,6 +41,7 @@ class Step:
     description = ""
     order = 0
     built = True
+    default_on = True  # ticked the first time the menu opens
     settings: list[Setting] = []
 
     def run(self, ctx: Context, values: dict) -> None:
