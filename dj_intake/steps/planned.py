@@ -7,13 +7,6 @@ class Planned(Step):
     built = False
 
 
-class Tags(Planned):
-    id = "tags"
-    title = "Fix names and tags"
-    description = "From Spotify, then the audio fingerprint, then the filename."
-    order = 40
-
-
 class Loudness(Planned):
     id = "loudness"
     title = "Normalise loudness"

@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from . import Context, Setting, Step
-from .. import audio, library, sources
+from .. import audio, library, sources, wanted as wanted_store
 from .duplicates import LIBRARY_FOLDERS
 
 
@@ -27,6 +27,7 @@ class Wishlist(Step):
             ctx.log(f"Not a playlist link or CSV file this can read: {text}")
             return
         wanted = source.tracks(text, values)
+        wanted_store.remember(wanted)
         have = library.shared(ctx, values["folders"]).names()
         missing = [(a, t) for a, t in wanted if not _in_library(a, t, have)]
         output = Path(values["output"])
