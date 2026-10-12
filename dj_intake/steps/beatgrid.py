@@ -12,6 +12,8 @@ import soundfile as sf
 
 from . import Context, Step
 
+FIT_AT_LEAST = 0.5  # how well beats must line up with the genre's best BPM (0 to 1); below: ask
+ANY_GENRE_BPM = (100, 200)  # where to look for the BPM that does fit, when the genre's range doesn't
 REFINE_WINDOW_SECONDS = 0.05  # the beat model works in 20 ms steps; search this far either side, in 1 ms steps
 ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
 GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
@@ -24,14 +26,26 @@ class Beatgrid(Step):
     title = "Beatgrid and BPM"
     description = "One fixed tempo inside the genre's BPM range, first downbeat on bar one."
     order = 60
+    hold_title = "Doesn't fit the genre"
+    hold_hint = "Ticked: use the BPM that fits. Unticked: leave the grid to rekordbox."
+
+    def decided(self, track, ticked: bool) -> None:
+        track.cleared.add(self.id)
+        track.tags["grid"] = track.tags.pop("grid_suggested") if ticked else None
 
     def run(self, ctx: Context, values: dict) -> None:
         for track in ctx.tracks:
-            if track.skip:
+            if track.skip or self.id in track.cleared:
                 continue
             try:
                 beats, downbeats = detect(ctx, track.path)
-                grid = grid_for(track.path, beats, downbeats, ctx.genre)
+                grid = grid_for(track.path, beats, downbeats, ctx.genre.bpm_min, ctx.genre.bpm_max)
+                if grid["fit"] < FIT_AT_LEAST:
+                    suggested = grid_for(track.path, beats, downbeats, *ANY_GENRE_BPM)
+                    track.tags["grid_suggested"] = suggested
+                    self.hold(track, f"doesn't fit {ctx.genre.name}, fits {suggested['bpm']:g} BPM")
+                    ctx.log(f"Doesn't fit {ctx.genre.name}, held for your decision: {track.path.name}")
+                    continue
             except Exception as error:  # one bad file must not stop the batch
                 ctx.log(f"No beatgrid ({error}), rekordbox will analyse it: {track.path.name}")
                 continue
@@ -50,9 +64,9 @@ def detect(ctx: Context, path: Path) -> tuple[np.ndarray, np.ndarray]:
     return np.asarray(beats, float), np.asarray(downbeats, float)
 
 
-def grid_for(path: Path, beats: np.ndarray, downbeats: np.ndarray, genre) -> dict:
+def grid_for(path: Path, beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float) -> dict:
     """The grid rekordbox should get: fitted, refined to the millisecond, then offset to rekordbox's timeline."""
-    grid = refine(path, fit(beats, downbeats, genre.bpm_min, genre.bpm_max))
+    grid = refine(path, fit(beats, downbeats, bpm_min, bpm_max))
     offset = GRID_OFFSET_SECONDS
     if path.suffix.lower() == ".mp3":
         offset += MP3_OFFSET_SECONDS + (LAME_OFFSET_SECONDS if _has_lame_header(path) else 0)
@@ -70,7 +84,7 @@ def _has_lame_header(path: Path) -> bool:
 
 
 def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float) -> dict:
-    """One fixed-tempo grid: {'bpm', 'start' (first downbeat, seconds)}.
+    """One fixed-tempo grid: {'bpm', 'start' (first downbeat, seconds), 'fit' (0 to 1)}.
 
     Every whole-number BPM in the genre's range is tried against all detected beats; the
     one they line up with best wins. A grid can't drift, missed or extra beats barely
@@ -80,7 +94,8 @@ def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float
         raise ValueError("too few beats found")
     candidates = np.arange(np.floor(bpm_min), np.ceil(bpm_max) + 1)
     strength = [abs(_coherence(beats, 60 / bpm)) for bpm in candidates]
-    bpm = float(candidates[int(np.argmax(strength))])
+    best = int(np.argmax(strength))
+    bpm = float(candidates[best])
     period = 60 / bpm
 
     # phase: where the beats sit inside one beat period
@@ -93,7 +108,7 @@ def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float
     else:
         first = 0
     start = (phase + first * period) % (4 * period)
-    return {"bpm": bpm, "start": round(float(start), 3)}
+    return {"bpm": bpm, "start": round(float(start), 3), "fit": round(float(strength[best]), 2)}
 
 
 def refine(path: Path, grid: dict) -> dict:

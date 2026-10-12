@@ -70,7 +70,7 @@ def main(limit: int, seed: int = 1) -> None:
                 cache[str(ref["path"])] = [list(beats), list(downbeats)]
                 CACHE.write_text(json.dumps(cache))
             beats, downbeats = (np.array(x) for x in cache[str(ref["path"])])
-            ours = grid_for(ref["path"], beats, downbeats, ref["genre"])
+            ours = grid_for(ref["path"], beats, downbeats, ref["genre"].bpm_min, ref["genre"].bpm_max)
         except Exception as error:
             print(f"{n:3} failed ({error}): {ref['path'].name}")
             continue
