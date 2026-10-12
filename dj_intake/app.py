@@ -43,8 +43,7 @@ class App:
         bottom.pack(side="bottom", fill="x")
         self.run_button = ttk.Button(bottom, text="Run", command=self.run)
         self.run_button.pack(anchor="e", pady=(8, 4))
-        self.log_box = tk.Text(bottom, height=10, width=80, state="disabled")
-        self.log_box.pack(fill="x")
+        self.log_box = tk.Text(bottom, height=10, width=80, state="disabled")  # shown on the first Run
 
         frame = self._scroll_area(root)
         self.genres = genres.discover()
@@ -163,6 +162,8 @@ class App:
     def run(self):
         data = self._collect_settings()
         save(data)
+        if not self.log_box.winfo_manager():
+            self.log_box.pack(fill="x")
         self.run_button.state(["disabled"])
         threading.Thread(target=self._run_steps, args=(data,), daemon=True).start()
 
