@@ -11,6 +11,7 @@ from . import audio
 
 BACKUPS = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "backups"
 KEEP_BACKUPS = 10
+SIDE_FILES = ("", "-wal", "-shm")  # the database and the files sqlite keeps beside it
 
 
 def db_path() -> Path:
@@ -39,7 +40,7 @@ def collection_files() -> list[Path]:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         copy = Path(folder) / "master.db"
         database = db_path()
-        shutil.copy2(database, copy)  # never read the live file while rekordbox may be writing it
+        copy_database(database, copy)  # never read the live file while rekordbox may be writing it
         db = Rekordbox6Database(path=str(copy))
         try:
             files = [local_path(c.FolderPath, database) for c in db.get_content().all() if c.FolderPath]
@@ -67,6 +68,15 @@ def closed(ask) -> bool:
 def backup(database: Path) -> None:
     """A copy of master.db before every write, keeping the last few."""
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(database, BACKUPS / f"master-{time.strftime('%Y%m%d-%H%M%S')}.db")
+    copy_database(database, BACKUPS / f"master-{time.strftime('%Y%m%d-%H%M%S')}.db")
     for old in sorted(BACKUPS.glob("master-*.db"))[:-KEEP_BACKUPS]:
-        old.unlink()
+        for part in SIDE_FILES:
+            Path(str(old) + part).unlink(missing_ok=True)
+
+
+def copy_database(database: Path, target: Path) -> None:
+    """Rekordbox keeps its latest changes in master.db-wal until it tidies up, so the side files come too."""
+    for part in SIDE_FILES:
+        source = Path(str(database) + part)
+        if source.exists():
+            shutil.copy2(source, Path(str(target) + part))
