@@ -14,6 +14,7 @@ class Wishlist(Step):
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
         Setting("output", "Wishlist file", r"F:\Soulseek\Wishlist.txt"),
         Setting("folders", "Library folders", LIBRARY_FOLDERS),
+        Setting("spotify_client", "Spotify client ID", ""),
     ]
 
     def run(self, ctx: Context, values: dict) -> None:

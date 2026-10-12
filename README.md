@@ -10,3 +10,10 @@ in `%APPDATA%\DJ-Intake\settings.json`.
 Add a module to `dj_intake/steps/` with a `Step` subclass: an `id`, a `title`, a `description`,
 an `order` (where it runs in the chain) and any `settings`. It appears in the menu on next launch.
 Steps not built yet live in `dj_intake/steps/planned.py` and show greyed out.
+
+## Spotify links
+
+Spotify needs a developer app owned by a Premium account, and only reads playlists you own or
+collaborate on. Create one at developer.spotify.com/dashboard with the redirect URI
+`http://127.0.0.1:8888/callback` and the Web API ticked, then paste its client ID into the menu.
+The first run opens the browser to sign in; after that it is remembered.
