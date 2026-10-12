@@ -23,6 +23,7 @@ class RekordboxXml(Step):
     title = "Rekordbox XML"
     description = "Writes the XML that rekordbox imports: one playlist per day, with grids and cues."
     order = 90
+    optional = False
 
     def run(self, ctx: Context, values: dict) -> None:
         state = _load()
