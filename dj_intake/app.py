@@ -192,33 +192,39 @@ class App:
         self.messages.put(None)
 
     def _decide(self, data: dict, ctx: Context, held: list):
-        """Ask which held files to keep, then finish the run for all of them."""
+        """Ask which held files to keep, grouped by the check that held them, then finish the run."""
         window = tk.Toplevel(self.root)
-        window.title("Possible fake 320s")
+        window.title("Check these files")
         window.transient(self.root)
         window.grab_set()
         frame = ttk.Frame(window, padding=12)
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text=f"{len(held)} files look re-encoded from low quality.",
-                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        ttk.Label(frame, text="Tick the ones to keep. The rest go to the reject folder.").pack(anchor="w", pady=(0, 8))
+        ttk.Label(frame, text="Tick the files to keep. The rest go to the reject folder.").pack(anchor="w")
+        checks = {s.id: s for s in self.steps}
         keep = {}
-        for track in held:
-            keep[track.path] = tk.BooleanVar(value=False)
-            ttk.Checkbutton(frame, text=f"{track.path.name}  ({track.held})", variable=keep[track.path]).pack(anchor="w")
+        for check_id in dict.fromkeys(t.held_by for t in held):
+            group = [t for t in held if t.held_by == check_id]
+            ttk.Label(frame, text=f"{checks[check_id].hold_title} ({len(group)})",
+                      font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 2))
+            for track in group:
+                keep[track.path] = tk.BooleanVar(value=False)
+                ttk.Checkbutton(frame, text=f"{track.path.name}  ({track.held})",
+                                variable=keep[track.path]).pack(anchor="w")
 
         def finish():
             for track in held:
-                if not keep[track.path].get():
-                    track.rejected = "Low quality"
-                track.held = None
+                if keep[track.path].get():
+                    track.cleared.add(track.held_by)
+                else:
+                    track.rejected = checks[track.held_by].reject_folder
+                track.held = track.held_by = None
             window.destroy()
             ctx.tracks = held
             ctx.log(f"Kept {sum(v.get() for v in keep.values())}, rejected the rest")
-            quality = next(s for s in self.steps if s.id == "quality")
-            threading.Thread(target=self._run_steps, args=(data, ctx, quality.order), daemon=True).start()
+            collect = next(s for s in self.steps if s.id == "collect")
+            threading.Thread(target=self._run_steps, args=(data, ctx, collect.order), daemon=True).start()
 
-        ttk.Button(frame, text="Done", command=finish).pack(anchor="e", pady=(10, 0))
+        ttk.Button(frame, text="Done", command=finish).pack(anchor="e", pady=(12, 0))
         window.protocol("WM_DELETE_WINDOW", finish)
 
     def _drain_log(self):

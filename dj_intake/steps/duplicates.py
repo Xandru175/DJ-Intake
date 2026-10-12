@@ -1,27 +1,28 @@
 from pathlib import Path
 
-from . import Context, Setting, Step
+from . import Context, Step
 from .. import library
 
-LIBRARY_FOLDERS = r"F:\Music"
+LIBRARY_FOLDERS = r"F:\Music"  # separate several with ;
 
 
 class Duplicates(Step):
     id = "duplicates"
-    title = "Skip tracks I already have"
-    description = "Matches by sound against the library, keeping different mixes apart."
+    title = "Check for tracks I already have"
+    description = "Holds files that sound the same as a library track, so you decide after the run."
     order = 30
-    settings = [Setting("folders", "Library folders", LIBRARY_FOLDERS)]
+    optional = False
+    hold_title = "Already in your library"
+    reject_folder = "Duplicate"
 
     def run(self, ctx: Context, values: dict) -> None:
-        lib = library.shared(ctx, values["folders"])
+        lib = library.shared(ctx, LIBRARY_FOLDERS)
         for track in ctx.tracks:
             if track.skip:
                 continue
             track.record = track.record or library.describe(track.path)
             same = lib.find_same(track.record)
-            if same:
-                ctx.log(f"Already have it as {Path(same).name}, rejected: {track.path.name}")
-                track.rejected = "Duplicate"
+            if same and self.hold(track, f"same as {Path(same).name}"):
+                ctx.log(f"Already have it as {Path(same).name}, held for your decision: {track.path.name}")
             else:
                 lib.add(track.record)  # so two downloads of one track in a batch also match

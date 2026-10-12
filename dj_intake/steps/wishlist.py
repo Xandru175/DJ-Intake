@@ -13,7 +13,6 @@ class Wishlist(Step):
     settings = [
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
         Setting("output", "Wishlist file", r"F:\Soulseek\Wishlist.txt"),
-        Setting("folders", "Library folders", LIBRARY_FOLDERS),
         Setting("spotify_client", "Spotify client ID", ""),
     ]
 
@@ -28,7 +27,7 @@ class Wishlist(Step):
             return
         wanted = source.tracks(text, values)
         wanted_store.remember(wanted)
-        have = library.shared(ctx, values["folders"]).names()
+        have = library.shared(ctx, LIBRARY_FOLDERS).names()
         missing = [(a, t) for a, t in wanted if not _in_library(a, t, have)]
         output = Path(values["output"])
         output.parent.mkdir(parents=True, exist_ok=True)

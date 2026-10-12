@@ -10,6 +10,8 @@ class Quality(Step):
     description = "Holds files whose high frequencies stop early, so you decide after the run."
     order = 20
     optional = False
+    hold_title = "Possible fake 320s"
+    reject_folder = "Low quality"
 
     def run(self, ctx: Context, values: dict) -> None:
         for track in ctx.tracks:
@@ -18,6 +20,5 @@ class Quality(Step):
             cutoff = audio.cutoff_khz(track.path)
             if cutoff is None:
                 ctx.log(f"Could not check quality, kept: {track.path.name}")
-            elif cutoff < LOWEST_CUTOFF_KHZ:
+            elif cutoff < LOWEST_CUTOFF_KHZ and self.hold(track, f"stops at {cutoff} kHz"):
                 ctx.log(f"Stops at {cutoff} kHz, held for your decision: {track.path.name}")
-                track.held = f"stops at {cutoff} kHz"

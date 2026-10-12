@@ -26,7 +26,9 @@ class Track:
     tags: dict = field(default_factory=dict)
     record: dict | None = None  # library record: fingerprint, duration, mix
     rejected: str | None = None  # reason, also the reject subfolder name
-    held: str | None = None  # waiting for your decision after the run, left where it is
+    held: str | None = None  # why it waits for your decision after the run; the file stays where it is
+    held_by: str | None = None  # id of the step that held it
+    cleared: set = field(default_factory=set)  # ids of steps whose hold you overruled by keeping it
 
     @property
     def skip(self) -> bool:
@@ -49,6 +51,15 @@ class Step:
     built = True
     default_on = True  # ticked the first time the menu opens
     optional = True  # False: always runs, no row in the menu
+    hold_title = ""  # heading for files this step holds, in the decision window
+    reject_folder = ""  # where held files you do not keep go
+
+    def hold(self, track: "Track", reason: str) -> bool:
+        """Hold the track for a decision, unless you already chose to keep it. True if held."""
+        if self.id in track.cleared:
+            return False
+        track.held, track.held_by = reason, self.id
+        return True
     settings: list[Setting] = []
 
     def run(self, ctx: Context, values: dict) -> None:
