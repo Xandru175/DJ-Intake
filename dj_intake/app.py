@@ -6,7 +6,7 @@ import queue
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from . import genres
 from .steps import Context, discover
@@ -36,6 +36,9 @@ class App:
         self.ticks: dict[str, tk.BooleanVar] = {}
         self.fields: dict[str, dict[str, tk.StringVar]] = {}
         self.messages: queue.Queue[str] = queue.Queue()
+        # settings remembered per genre: {step id: {genre id: {key: value}}}
+        self.by_genre: dict[str, dict] = {s.id: self.saved.get(s.id, {}).get("by_genre", {}) for s in self.steps}
+        self.per_genre: list[tuple[str, object, tk.StringVar]] = []
 
         root.title("DJ Intake")
         root.geometry(self.saved.get("window", "760x900"))
@@ -96,7 +99,7 @@ class App:
         Tooltip(box, step.description)
 
         fields_frame = ttk.Frame(row)
-        self.fields[step.id] = self._add_fields(fields_frame, step.settings, saved, step.built)
+        self.fields[step.id] = self._add_fields(fields_frame, step.id, step.settings, saved, step.built)
 
         def show_fields(*_):
             if tick.get():
@@ -107,14 +110,20 @@ class App:
         tick.trace_add("write", show_fields)
         show_fields()
 
-    def _add_fields(self, parent, settings, saved: dict, enabled: bool) -> dict[str, tk.StringVar]:
+    def _add_fields(self, parent, step_id: str, settings, saved: dict, enabled: bool) -> dict[str, tk.StringVar]:
         fields = {}
         for setting in settings:
             line = ttk.Frame(parent)
             line.pack(anchor="w", padx=22)
             if setting.kind != "tick":
                 ttk.Label(line, text=setting.label, width=22).pack(side="left")
-            value = tk.StringVar(value=str(saved.get(setting.key, setting.default)))
+            if setting.per_genre:
+                saved_value = self.by_genre[step_id].get(self._genre().id, {}).get(setting.key, setting.default)
+            else:
+                saved_value = saved.get(setting.key, setting.default)
+            value = tk.StringVar(value=str(saved_value))
+            if setting.per_genre:
+                self.per_genre.append((step_id, setting, value))
             if setting.kind == "tick":
                 box = ttk.Checkbutton(line, text=setting.label, variable=value, onvalue="1", offvalue="0")
                 box.pack(side="left")
@@ -127,8 +136,9 @@ class App:
             entry.pack(side="left")
             if not enabled:
                 entry.state(["disabled"])
-            if setting.kind == "file":
-                ttk.Button(line, text="Browse", command=lambda v=value: self._browse(v)).pack(side="left", padx=4)
+            if setting.kind in ("file", "folder"):
+                ttk.Button(line, text="Browse", command=lambda v=value, k=setting.kind: self._browse(v, k)).pack(
+                    side="left", padx=4)
             if setting.unit:
                 ttk.Label(line, text=setting.unit).pack(side="left", padx=4)
             fields[setting.key] = value
@@ -142,27 +152,52 @@ class App:
         line.pack(fill="x", pady=(0, 10))
         ttk.Label(line, text="Genre of this batch", font=("Segoe UI", 10, "bold")).pack(side="left")
         self.genre_name = tk.StringVar(value=chosen)
-        ttk.Combobox(line, textvariable=self.genre_name, values=names, state="readonly", width=20).pack(side="left", padx=8)
+        self.shown_genre = next(g.id for g in self.genres if g.name == chosen)
+        picker = ttk.Combobox(line, textvariable=self.genre_name, values=names, state="readonly", width=20)
+        picker.pack(side="left", padx=8)
+        picker.bind("<<ComboboxSelected>>", lambda _: self._switch_genre())
+
+    def _remember_genre_values(self):
+        for step_id, setting, value in self.per_genre:
+            self.by_genre[step_id].setdefault(self.shown_genre, {})[setting.key] = value.get()
+
+    def _switch_genre(self):
+        self._remember_genre_values()
+        self.shown_genre = self._genre().id
+        for step_id, setting, value in self.per_genre:
+            value.set(str(self.by_genre[step_id].get(self.shown_genre, {}).get(setting.key, setting.default)))
 
     def _genre(self):
         return next(g for g in self.genres if g.name == self.genre_name.get())
 
-    def _browse(self, value: tk.StringVar):
-        chosen = filedialog.askopenfilename(filetypes=[("Playlist CSV", "*.csv"), ("All files", "*.*")])
+    def _browse(self, value: tk.StringVar, kind: str):
+        if kind == "folder":
+            chosen = filedialog.askdirectory(initialdir=value.get() or None, mustexist=True)
+        else:
+            chosen = filedialog.askopenfilename(filetypes=[("Playlist CSV", "*.csv"), ("All files", "*.*")])
         if chosen:
             value.set(chosen)
 
     def _collect_settings(self) -> dict:
+        self._remember_genre_values()
         data = {}
         for step in self.steps:
             values = {k: v.get() for k, v in self.fields.get(step.id, {}).items()}
             data[step.id] = {"enabled": self.ticks[step.id].get(), **values} if step.optional else {}
+            if self.by_genre[step.id]:
+                data[step.id]["by_genre"] = self.by_genre[step.id]
         data["genre"] = {"id": self._genre().id}
         return data
 
     def run(self):
         data = self._collect_settings()
         save(data)
+        problems = [f"{step.title}: {problem}" for step in self.steps
+                    if step.built and (not step.optional or data[step.id]["enabled"])
+                    for problem in [step.check(data[step.id])] if problem]
+        if problems:
+            messagebox.showwarning("Before running", "\n".join(problems), parent=self.root)
+            return
         if not self.log_box.winfo_manager():
             self.log_box.pack(fill="x")
         self.run_button.state(["disabled"])
@@ -172,7 +207,9 @@ class App:
         """Run every ticked step (and every always-on one) whose order is after `after`."""
         if ctx is None:
             genre = next(g for g in self.genres if g.id == data["genre"]["id"])
-            ctx = Context(tracks=[], log=self.messages.put, genre=genre)
+            folders = {Path(v["folder"]) for v in data["file_into_library"].get("by_genre", {}).values()
+                       if v.get("folder")}
+            ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders))
         try:
             for step in self.steps:
                 if step.order <= after or not step.built:

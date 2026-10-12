@@ -17,7 +17,8 @@ class Setting:
     label: str
     default: object
     unit: str = ""
-    kind: str = "text"  # text, file (adds a Browse button), secret (hidden) or tick (a tick box, "1" or "0")
+    kind: str = "text"  # text, file or folder (adds a Browse button), secret (hidden) or tick ("1" or "0")
+    per_genre: bool = False  # remembered separately for each genre
 
 
 @dataclass
@@ -41,6 +42,7 @@ class Context:
     log: Callable[[str], None]
     shared: dict = field(default_factory=dict)
     genre: object = None  # the Genre chosen for this run, with its analysis values
+    music_folders: list[Path] = field(default_factory=list)  # every genre's music folder
 
 
 class Step:
@@ -61,6 +63,10 @@ class Step:
         track.held, track.held_by = reason, self.id
         return True
     settings: list[Setting] = []
+
+    def check(self, values: dict) -> str:
+        """A problem to fix before the run starts, or an empty string."""
+        return ""
 
     def run(self, ctx: Context, values: dict) -> None:
         raise NotImplementedError

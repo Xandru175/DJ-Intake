@@ -1,20 +1,20 @@
 from pathlib import Path
 
 from . import Context, Step
-from .. import library, paths
+from .. import library
 
 
 class Duplicates(Step):
     id = "duplicates"
     title = "Check for tracks I already have"
-    description = "Holds files that sound the same as a library track, so you decide after the run."
+    description = "Holds files that sound the same as a track in your rekordbox collection or music folders."
     order = 30
     optional = False
     hold_title = "Already in your library"
     reject_folder = "Duplicate"
 
     def run(self, ctx: Context, values: dict) -> None:
-        lib = library.shared(ctx, paths.LIBRARY)
+        lib = library.shared(ctx)
         for track in ctx.tracks:
             if track.skip:
                 continue

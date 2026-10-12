@@ -1,18 +1,27 @@
 import shutil
 from pathlib import Path
 
-from . import Context, Step
+from . import Context, Setting, Step
 from .. import paths
 
 
 class FileIntoLibrary(Step):
     id = "file_into_library"
     title = "Move into music folder"
-    description = "Accepted files go to the music folder, rejected ones to a folder per reason. Nothing is overwritten."
+    description = "Accepted files go to the genre's music folder, rejected ones to a folder per reason. Nothing is overwritten."
     order = 80
+    settings = [Setting("folder", "Music folder", "", kind="folder", per_genre=True)]
+
+    def check(self, values: dict) -> str:
+        folder = values["folder"].strip()
+        if not folder:
+            return "Pick a music folder for this genre"
+        if not Path(folder).is_dir():
+            return f"Music folder not found: {folder}"
+        return ""
 
     def run(self, ctx: Context, values: dict) -> None:
-        music, rejects = paths.MUSIC, paths.REJECTED
+        music, rejects = Path(values["folder"]), paths.REJECTED
         library = ctx.shared.get("library")
         moved = rejected = 0
         for track in ctx.tracks:

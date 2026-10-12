@@ -24,7 +24,7 @@ class Wishlist(Step):
             return
         wanted = source.tracks(text, values)
         wanted_store.remember(wanted)
-        have = library.shared(ctx, paths.LIBRARY).names()
+        have = library.shared(ctx).names()
         missing = [(a, t) for a, t in wanted if not _in_library(a, t, have)]
         output = paths.WISHLIST
         output.parent.mkdir(parents=True, exist_ok=True)

@@ -9,10 +9,6 @@ REJECTED = SOULSEEK / "Rejected"  # files you chose not to keep, one subfolder p
 WISHLIST = SOULSEEK / "Wishlist.txt"  # playlist tracks not in the library yet
 XML = SOULSEEK / "DJ-Intake.xml"  # what rekordbox imports
 
-MUSIC = Path(r"F:\Music")  # accepted files land here
-LIBRARY = [MUSIC]  # folders checked for tracks you already have
-REKORDBOX_DB = Path(r"F:\PIONEER\Master\master.db")
-
 
 def create() -> None:
     for folder in (COMPLETE, INCOMPLETE, REJECTED):

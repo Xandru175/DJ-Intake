@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import Context, Setting, Step
-from .. import paths
+from .. import rekordbox
 from .rekordbox_xml import STATE as XML_STATE
 
 APP = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake"
@@ -37,7 +37,7 @@ class AdjustTrim(Step):
         if _rekordbox_running():
             ctx.log("Rekordbox is open, trim not adjusted. Close it and press Run again.")
             return
-        database = paths.REKORDBOX_DB
+        database = rekordbox.db_path()
         amount = float(values["amount"])
         done = _load(DONE, [])
         wanted = {Path(p).as_posix() for p in _load(XML_STATE, {"tracks": {}})["tracks"]} - set(done)
@@ -51,10 +51,11 @@ class AdjustTrim(Step):
         db = Rekordbox6Database(path=str(database))
         changed = []
         for content in db.get_content().all():
-            if content.FolderPath in wanted and content.MixerParams:
+            path = rekordbox.local_path(content.FolderPath or "", database).as_posix()
+            if path in wanted and content.MixerParams:
                 for mixer in content.MixerParams:
                     mixer.Gain = mixer.Gain + amount
-                changed.append(content.FolderPath)
+                changed.append(path)
         if changed:
             db.commit()
         db.close()

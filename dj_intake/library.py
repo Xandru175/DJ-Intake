@@ -28,8 +28,11 @@ def describe(path: Path) -> dict:
 
 
 class Library:
-    def __init__(self, folders: list[Path]):
+    """Everything already in your collection: the rekordbox collection plus the music folders."""
+
+    def __init__(self, folders: list[Path], files: list[Path]):
         self.folders = folders
+        self.extra_files = files
         self.records: dict[str, dict] = {}
         self._index: dict[int, set[str]] = defaultdict(set)
 
@@ -86,12 +89,19 @@ class Library:
         return {(audio.normalise(r["artist"]), audio.normalise(r["title"])) for r in self.records.values()}
 
     def _files(self):
+        seen = set()
+        for path in self.extra_files:
+            if path.suffix.lower() in AUDIO and str(path).lower() not in seen:
+                seen.add(str(path).lower())
+                yield path
         for folder in self.folders:
             for root, dirs, files in os.walk(folder):
                 dirs[:] = [d for d in dirs if not d.startswith(SKIP_PREFIX)]
                 for name in files:
-                    if Path(name).suffix.lower() in AUDIO:
-                        yield Path(root) / name
+                    path = Path(root) / name
+                    if path.suffix.lower() in AUDIO and str(path).lower() not in seen:
+                        seen.add(str(path).lower())
+                        yield path
 
     def _store(self, record: dict) -> None:
         self.records[record["path"]] = record
@@ -106,10 +116,17 @@ class Library:
                 out.write(json.dumps(record) + "\n")
 
 
-def shared(ctx, folders: list[Path]) -> Library:
+def shared(ctx) -> Library:
     """One library index per run, shared by every step that needs it."""
     if "library" not in ctx.shared:
-        library = Library(folders)
+        from . import rekordbox
+
+        try:
+            files = rekordbox.collection_files()
+        except Exception as error:  # no rekordbox installed: the music folders alone still work
+            ctx.log(f"Could not read the rekordbox collection ({error}), checking the music folders only")
+            files = []
+        library = Library(ctx.music_folders, files)
         library.refresh(ctx.log)
         ctx.shared["library"] = library
     return ctx.shared["library"]
