@@ -5,6 +5,7 @@
 Reads a copy of the rekordbox database and the analysis files, never writes either.
 """
 
+import json
 import os
 import random
 import shutil
@@ -16,8 +17,9 @@ import numpy as np
 
 from .. import genres, rekordbox
 from ..steps import Context
-from ..steps.beatgrid import detect, fit
+from ..steps.beatgrid import detect, grid_for
 
+CACHE = Path(tempfile.gettempdir()) / "dj_intake_beats.json"  # detected beats, so retuning the fit is instant
 GENRE_WORDS = {"dnb": ("d&b", "drum", "jungle", "neuro"), "dubstep": ("dubstep", "riddim", "tearout")}
 
 
@@ -57,13 +59,18 @@ def reference_grids(limit: int, seed: int = 1) -> list[dict]:
     return found
 
 
-def main(limit: int) -> None:
+def main(limit: int, seed: int = 1) -> None:
     ctx = Context(tracks=[], log=print)
+    cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
     rows = []
-    for n, ref in enumerate(reference_grids(limit), 1):
+    for n, ref in enumerate(reference_grids(limit, seed), 1):
         try:
-            beats, downbeats = detect(ctx, ref["path"])
-            ours = fit(beats, downbeats, ref["genre"].bpm_min, ref["genre"].bpm_max)
+            if str(ref["path"]) not in cache:
+                beats, downbeats = detect(ctx, ref["path"])
+                cache[str(ref["path"])] = [list(beats), list(downbeats)]
+                CACHE.write_text(json.dumps(cache))
+            beats, downbeats = (np.array(x) for x in cache[str(ref["path"])])
+            ours = grid_for(ref["path"], beats, downbeats, ref["genre"])
         except Exception as error:
             print(f"{n:3} failed ({error}): {ref['path'].name}")
             continue
@@ -86,4 +93,4 @@ def main(limit: int) -> None:
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 40)
+    main(int(sys.argv[1]) if len(sys.argv) > 1 else 40, int(sys.argv[2]) if len(sys.argv) > 2 else 1)

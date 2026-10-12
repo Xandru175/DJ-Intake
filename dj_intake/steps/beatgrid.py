@@ -1,18 +1,21 @@
 """Beatgrid and BPM: Beat This! finds beats and downbeats, then one fixed-tempo grid is fitted.
 
 Drum & Bass and Dubstep are produced at one fixed, almost always whole-number BPM, so a
-single tempo and a single phase describe the whole track. The genre's BPM range settles
-half and double tempo (87 or 348 for a 174 track).
+single tempo and a single phase describe the whole track. Only BPMs inside the genre's
+range are tried, which settles half and double tempo (87 or 348 for a 174 track).
 """
 
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 
 from . import Context, Step
 
-WHOLE_BPM_WITHIN = 0.1  # BPM this close to a whole number is rounded to it
-MP3_OFFSET_SECONDS = 0.0  # rekordbox and our decoder disagree on where an MP3 starts; tuned on your library
+REFINE_WINDOW_SECONDS = 0.05  # the beat model works in 20 ms steps; search this far either side, in 1 ms steps
+ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
+GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
+MP3_OFFSET_SECONDS = 0.024  # MP3 only, on top: rekordbox keeps the encoder delay our decoder removes
 
 
 class Beatgrid(Step):
@@ -27,15 +30,12 @@ class Beatgrid(Step):
                 continue
             try:
                 beats, downbeats = detect(ctx, track.path)
-                grid = fit(beats, downbeats, ctx.genre.bpm_min, ctx.genre.bpm_max)
+                grid = grid_for(track.path, beats, downbeats, ctx.genre)
             except Exception as error:  # one bad file must not stop the batch
                 ctx.log(f"No beatgrid ({error}), rekordbox will analyse it: {track.path.name}")
                 continue
-            if track.path.suffix.lower() == ".mp3":
-                grid["start"] += MP3_OFFSET_SECONDS
             track.tags["grid"] = grid
-            note = "" if grid["in_range"] else f", outside the {ctx.genre.name} range"
-            ctx.log(f"{grid['bpm']:g} BPM, first downbeat {grid['start']:.3f} s{note}: {track.path.name}")
+            ctx.log(f"{grid['bpm']:g} BPM, first downbeat {grid['start']:.3f} s: {track.path.name}")
 
 
 def detect(ctx: Context, path: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -49,28 +49,30 @@ def detect(ctx: Context, path: Path) -> tuple[np.ndarray, np.ndarray]:
     return np.asarray(beats, float), np.asarray(downbeats, float)
 
 
+def grid_for(path: Path, beats: np.ndarray, downbeats: np.ndarray, genre) -> dict:
+    """The grid rekordbox should get: fitted, refined to the millisecond, then offset to rekordbox's timeline."""
+    grid = refine(path, fit(beats, downbeats, genre.bpm_min, genre.bpm_max))
+    offset = GRID_OFFSET_SECONDS + (MP3_OFFSET_SECONDS if path.suffix.lower() == ".mp3" else 0)
+    bar = 4 * 60 / grid["bpm"]
+    return {**grid, "start": round((grid["start"] + offset) % bar, 3)}
+
+
 def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float) -> dict:
-    """One fixed-tempo grid: {'bpm', 'start' (first downbeat, seconds), 'in_range'}."""
+    """One fixed-tempo grid: {'bpm', 'start' (first downbeat, seconds)}.
+
+    Every whole-number BPM in the genre's range is tried against all detected beats; the
+    one they line up with best wins. A grid can't drift, missed or extra beats barely
+    count, and half or double tempo detections still line up with the right BPM.
+    """
     if len(beats) < 16:
         raise ValueError("too few beats found")
-    period = float(np.median(np.diff(beats)))
-    bpm = _fold(60 / period, bpm_min, bpm_max)
+    candidates = np.arange(np.floor(bpm_min), np.ceil(bpm_max) + 1)
+    strength = [abs(_coherence(beats, 60 / bpm)) for bpm in candidates]
+    bpm = float(candidates[int(np.argmax(strength))])
     period = 60 / bpm
 
-    # least-squares tempo over the whole track: beat time against beat number
-    # numbered gap by gap, so a missed or doubled beat shifts the count by whole beats only
-    numbers = np.concatenate([[0], np.cumsum(np.maximum(1, np.round(np.diff(beats) / period)))])
-    slope, _ = np.polyfit(numbers, beats, 1)
-    bpm = 60 / slope
-    if abs(bpm - round(bpm)) < WHOLE_BPM_WITHIN:
-        bpm = float(round(bpm))
-    else:
-        bpm = round(bpm, 2)
-    period = 60 / bpm
-
-    # phase: where the beats sit inside one beat period, as a circular mean
-    angles = 2 * np.pi * (beats % period) / period
-    phase = (np.angle(np.mean(np.exp(1j * angles))) % (2 * np.pi)) / (2 * np.pi) * period
+    # phase: where the beats sit inside one beat period
+    phase = (np.angle(_coherence(beats, period)) % (2 * np.pi)) / (2 * np.pi) * period
 
     # which beat of the bar is beat one: the position most downbeats agree on
     if len(downbeats):
@@ -79,13 +81,42 @@ def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float
     else:
         first = 0
     start = (phase + first * period) % (4 * period)
-    return {"bpm": float(bpm), "start": round(float(start), 3), "in_range": bool(bpm_min <= bpm <= bpm_max)}
+    return {"bpm": bpm, "start": round(float(start), 3)}
 
 
-def _fold(bpm: float, low: float, high: float) -> float:
-    """Halve or double into the range when that lands inside it."""
-    while bpm > high and bpm / 2 >= low * 0.95:
-        bpm /= 2
-    while bpm < low and bpm * 2 <= high * 1.05:
-        bpm *= 2
-    return bpm
+def refine(path: Path, grid: dict) -> dict:
+    """Slide the grid, BPM fixed, to where it lands hardest on the drum hits, to the millisecond."""
+    onsets, hop, lag = onset_curve(path)
+    period = 60 / grid["bpm"]
+    best, best_score = grid["start"], -1.0
+    for shift in np.arange(-REFINE_WINDOW_SECONDS, REFINE_WINDOW_SECONDS + 1e-9, ONSET_HOP_SECONDS):
+        times = (grid["start"] + shift) % period + np.arange(0, len(onsets) * hop, period)
+        score = float(np.interp((times - lag) / hop, np.arange(len(onsets)), onsets).sum())
+        if score > best_score:
+            best, best_score = grid["start"] + shift, score
+    return {**grid, "start": round(float(best % (4 * period)), 3)}
+
+
+def onset_curve(path: Path) -> tuple[np.ndarray, float, float]:
+    """How sharply the level rises (spectral flux), every ONSET_HOP_SECONDS, and the curve's lag:
+    a hit shows up once it reaches the middle of the analysis window, not when it starts."""
+    audio, rate = sf.read(str(path), always_2d=True, dtype="float32")
+    mono = audio.mean(axis=1)
+    hop = max(1, int(rate * ONSET_HOP_SECONDS))
+    size = 1024
+    count = (len(mono) - size) // hop
+    frames = np.lib.stride_tricks.as_strided(mono, (count, size), (mono.strides[0] * hop, mono.strides[0]))
+    flux = np.empty(count, np.float32)
+    window = np.hanning(size).astype(np.float32)
+    previous = None
+    for start in range(0, count, 4096):  # in blocks, to keep memory low
+        block = np.log1p(np.abs(np.fft.rfft(frames[start:start + 4096] * window, axis=1)))
+        before = np.vstack([block[:1] if previous is None else previous, block[:-1]])
+        flux[start:start + len(block)] = np.maximum(block - before, 0).sum(axis=1)
+        previous = block[-1:]
+    return flux, hop / rate, size / 2 / rate
+
+
+def _coherence(times: np.ndarray, period: float) -> complex:
+    """How tightly the times line up on a grid of this period (length 0 to 1), and where (angle)."""
+    return complex(np.mean(np.exp(2j * np.pi * times / period)))
