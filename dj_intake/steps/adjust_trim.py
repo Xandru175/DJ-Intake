@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import Context, Setting, Step
-from .. import rekordbox
+from .. import audio, rekordbox
 from .rekordbox_xml import STATE as XML_STATE
 
 APP = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake"
@@ -67,7 +67,7 @@ class AdjustTrim(Step):
 
 def _rekordbox_running() -> bool:
     result = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rekordbox.exe", "/NH"],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, creationflags=audio.CREATE_NO_WINDOW)
     return "rekordbox.exe" in result.stdout.lower()
 
 

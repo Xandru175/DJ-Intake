@@ -15,6 +15,7 @@ import soundfile as sf
 
 FPCALC = Path(__file__).resolve().parent.parent / "tools" / "fpcalc.exe"
 BELOW_NORMAL_PRIORITY = 0x00004000
+CREATE_NO_WINDOW = 0x08000000  # the menu has no console, so each tool would open its own window
 ITEM_SECONDS = 0.1238  # length of one Chromaprint item
 
 MIX_WORDS = re.compile(
@@ -29,7 +30,7 @@ _POPCOUNT = np.array([bin(x).count("1") for x in range(1 << 16)], dtype=np.uint8
 def fingerprint(path: Path, seconds: int = 180) -> tuple[list[int], float] | None:
     result = subprocess.run(
         [str(FPCALC), "-raw", "-length", str(seconds), str(path)],
-        capture_output=True, text=True, timeout=120, creationflags=BELOW_NORMAL_PRIORITY,
+        capture_output=True, text=True, timeout=120, creationflags=BELOW_NORMAL_PRIORITY | CREATE_NO_WINDOW,
     )
     fp, duration = None, 0.0
     for line in result.stdout.splitlines():
