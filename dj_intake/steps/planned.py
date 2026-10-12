@@ -28,11 +28,3 @@ class Hotcue(Planned):
     description = "Flags the ones it is unsure of with a colour."
     order = 70
     settings = [Setting("bars", "Before the drop", 16, "bars")]
-
-
-class Rekordbox(Planned):
-    id = "rekordbox"
-    title = "Rekordbox XML"
-    description = "Writes grid, cues and playlist for one import in rekordbox."
-    order = 90
-    settings = [Setting("playlist", "Playlist", "")]
