@@ -17,19 +17,22 @@ class Setting:
     label: str
     default: object
     unit: str = ""
+    kind: str = "text"  # text, file (adds a Browse button) or secret (hidden)
 
 
 @dataclass
 class Track:
     path: Path
     tags: dict = field(default_factory=dict)
-    rejected: str | None = None
+    record: dict | None = None  # library record: fingerprint, duration, mix
+    rejected: str | None = None  # reason, also the reject subfolder name
 
 
 @dataclass
 class Context:
     tracks: list[Track]
     log: Callable[[str], None]
+    shared: dict = field(default_factory=dict)
 
 
 class Step:

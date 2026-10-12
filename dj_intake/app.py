@@ -6,7 +6,7 @@ import queue
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk
+from tkinter import filedialog, ttk
 
 from .steps import Context, discover
 
@@ -70,13 +70,21 @@ class App:
             line.pack(anchor="w", padx=22)
             ttk.Label(line, text=setting.label, width=18).pack(side="left")
             value = tk.StringVar(value=str(saved.get(setting.key, setting.default)))
-            entry = ttk.Entry(line, textvariable=value, width=30 if setting.unit == "" else 8)
+            entry = ttk.Entry(line, textvariable=value, width=30 if setting.unit == "" else 8,
+                              show="*" if setting.kind == "secret" else "")
             entry.pack(side="left")
             if not step.built:
                 entry.state(["disabled"])
+            if setting.kind == "file":
+                ttk.Button(line, text="Browse", command=lambda v=value: self._browse(v)).pack(side="left", padx=4)
             if setting.unit:
                 ttk.Label(line, text=setting.unit).pack(side="left", padx=4)
             self.fields[step.id][setting.key] = value
+
+    def _browse(self, value: tk.StringVar):
+        chosen = filedialog.askopenfilename(filetypes=[("Playlist CSV", "*.csv"), ("All files", "*.*")])
+        if chosen:
+            value.set(chosen)
 
     def _collect_settings(self) -> dict:
         data = {}

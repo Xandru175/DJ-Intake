@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-start "" pythonw -m dj_intake.app
+start "" .venv\Scripts\pythonw -m dj_intake.app

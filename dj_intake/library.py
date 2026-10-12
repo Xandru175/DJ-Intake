@@ -1,0 +1,116 @@
+"""Fingerprints and tags of everything in the music folder, cached between runs."""
+
+import json
+import os
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Callable
+
+from . import audio
+
+CACHE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "library.jsonl"
+AUDIO = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".alac", ".ogg"}
+SKIP_PREFIX = "_"  # working folders such as _artwork_work
+
+
+def describe(path: Path) -> dict:
+    tags = audio.read_tags(path)
+    stat = path.stat()
+    record = {"path": str(path), "size": stat.st_size, "mtime": stat.st_mtime,
+              "artist": tags["artist"], "title": tags["title"],
+              "mix": audio.mix_tag(tags["title"], path.name), "fp": None, "duration": tags["duration"]}
+    result = audio.fingerprint(path)
+    if result:
+        record["fp"], fp_duration = result
+        record["duration"] = record["duration"] or fp_duration
+    return record
+
+
+class Library:
+    def __init__(self, folders: list[Path]):
+        self.folders = folders
+        self.records: dict[str, dict] = {}
+        self._index: dict[int, set[str]] = defaultdict(set)
+
+    def refresh(self, log: Callable[[str], None]) -> None:
+        cached = {}
+        if CACHE.exists():
+            for line in CACHE.read_text(encoding="utf-8").splitlines():
+                record = json.loads(line)
+                cached[record["path"]] = record
+        todo = []
+        for path in self._files():
+            stat = path.stat()
+            old = cached.get(str(path))
+            if old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime:
+                self._store(old)
+            else:
+                todo.append(path)
+        if todo:
+            log(f"Scanning {len(todo)} library files (first run takes a few minutes)")
+            with ThreadPoolExecutor(8) as pool:
+                for record in pool.map(describe, todo):
+                    self._store(record)
+        self._save()
+        log(f"Library: {len(self.records)} tracks")
+
+    def find_same(self, record: dict) -> str | None:
+        """Path of a library track that is the same recording, if any."""
+        if not record["fp"]:
+            return None
+        hits = Counter()
+        for value in {v >> 12 for v in record["fp"]}:
+            paths = self._index.get(value, ())
+            if len(paths) < 40:  # values common to many tracks say nothing
+                hits.update(paths)
+        for path, count in hits.most_common(10):
+            if count >= 20 and path != record["path"] and audio.same_recording(record, self.records[path]):
+                return path
+        return None
+
+    def add(self, record: dict) -> None:
+        self._store(record)
+        with CACHE.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(record) + "\n")
+
+    def moved(self, old: Path, new: Path) -> None:
+        record = self.records.pop(str(old), None)
+        if record:
+            for value in {v >> 12 for v in record["fp"] or ()}:
+                self._index[value].discard(str(old))
+            record["path"] = str(new)
+            self.add(record)
+
+    def names(self) -> set[tuple[str, str]]:
+        return {(audio.normalise(r["artist"]), audio.normalise(r["title"])) for r in self.records.values()}
+
+    def _files(self):
+        for folder in self.folders:
+            for root, dirs, files in os.walk(folder):
+                dirs[:] = [d for d in dirs if not d.startswith(SKIP_PREFIX)]
+                for name in files:
+                    if Path(name).suffix.lower() in AUDIO:
+                        yield Path(root) / name
+
+    def _store(self, record: dict) -> None:
+        self.records[record["path"]] = record
+        if record["fp"]:
+            for value in {v >> 12 for v in record["fp"]}:
+                self._index[value].add(record["path"])
+
+    def _save(self) -> None:
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        with CACHE.open("w", encoding="utf-8") as out:
+            for record in self.records.values():
+                out.write(json.dumps(record) + "\n")
+
+
+def shared(ctx, folders_text: str) -> Library:
+    """One library index per run, shared by every step that needs it."""
+    if "library" not in ctx.shared:
+        folders = [Path(f.strip()) for f in folders_text.split(";") if f.strip()]
+        library = Library(folders)
+        library.refresh(ctx.log)
+        ctx.shared["library"] = library
+    return ctx.shared["library"]

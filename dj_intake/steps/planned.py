@@ -7,21 +7,6 @@ class Planned(Step):
     built = False
 
 
-class Quality(Planned):
-    id = "quality"
-    title = "Reject fake 320s"
-    description = "Sends re-encoded low-quality files to a reject folder."
-    order = 20
-    settings = [Setting("cutoff", "Lowest real cutoff", 19, "kHz")]
-
-
-class Duplicates(Planned):
-    id = "duplicates"
-    title = "Skip tracks I already have"
-    description = "Matches by sound against the music folder."
-    order = 30
-
-
 class Tags(Planned):
     id = "tags"
     title = "Fix names and tags"
