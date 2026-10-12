@@ -43,6 +43,7 @@ class Context:
     shared: dict = field(default_factory=dict)
     genre: object = None  # the Genre chosen for this run, with its analysis values
     music_folders: list[Path] = field(default_factory=list)  # every genre's music folder
+    ask: Callable[[str], bool] = lambda text: False  # pauses the run on a Retry or Cancel question; True is Retry
 
 
 class Step:

@@ -228,7 +228,7 @@ class App:
             genre = next(g for g in self.genres if g.id == data["genre"]["id"])
             folders = {Path(v["folder"]) for v in data["file_into_library"].get("by_genre", {}).values()
                        if v.get("folder")}
-            ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders))
+            ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders), ask=self._ask)
         try:
             for step in self.steps:
                 if step.order <= after or not step.built:
@@ -280,11 +280,23 @@ class App:
         ttk.Button(frame, text="Done", command=finish).pack(anchor="e", pady=(12, 0))
         window.protocol("WM_DELETE_WINDOW", finish)
 
+    def _ask(self, text: str) -> bool:
+        """Called from the run's thread: shows the question on the window's thread and waits for the answer."""
+        answered, answer = threading.Event(), {}
+        self.messages.put(("ask", text, answered, answer))
+        answered.wait()
+        return answer["retry"]
+
     def _drain_log(self):
         while not self.messages.empty():
             line = self.messages.get()
             if line is None:
                 self.run_button.state(["!disabled"])
+                continue
+            if isinstance(line, tuple) and line[0] == "ask":
+                _, text, answered, answer = line
+                answer["retry"] = messagebox.askretrycancel("DJ Intake", text, parent=self.root)
+                answered.set()
                 continue
             if isinstance(line, tuple):
                 self._decide(*line[1:])

@@ -8,19 +8,14 @@ Rekordbox must be closed. The database is backed up before every write.
 
 import json
 import os
-import shutil
-import subprocess
-import time
 from pathlib import Path
 
 from . import Context, Setting, Step
-from .. import audio, rekordbox
+from .. import rekordbox
 from .rekordbox_xml import STATE as XML_STATE
 
 APP = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake"
 DONE = APP / "trim_adjusted.json"
-BACKUPS = APP / "backups"
-KEEP_BACKUPS = 10
 
 
 class AdjustTrim(Step):
@@ -34,8 +29,8 @@ class AdjustTrim(Step):
     ]
 
     def run(self, ctx: Context, values: dict) -> None:
-        if _rekordbox_running():
-            ctx.log("Rekordbox is open, trim not adjusted. Close it and press Run again.")
+        if not rekordbox.closed(ctx.ask):
+            ctx.log("Rekordbox stayed open, trim not adjusted. It is adjusted on the next run.")
             return
         database = rekordbox.db_path()
         amount = float(values["amount"])
@@ -47,7 +42,7 @@ class AdjustTrim(Step):
 
         from pyrekordbox import Rekordbox6Database  # slow import, only when needed
 
-        _backup(database)
+        rekordbox.backup(database)
         db = Rekordbox6Database(path=str(database))
         changed = []
         for content in db.get_content().all():
@@ -63,19 +58,6 @@ class AdjustTrim(Step):
         waiting = len(wanted) - len(changed)
         ctx.log(f"Trim changed by {amount:+g} dB on {len(changed)} tracks"
                 + (f", {waiting} not imported or analysed yet" if waiting else ""))
-
-
-def _rekordbox_running() -> bool:
-    result = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rekordbox.exe", "/NH"],
-                            capture_output=True, text=True, creationflags=audio.CREATE_NO_WINDOW)
-    return "rekordbox.exe" in result.stdout.lower()
-
-
-def _backup(database: Path) -> None:
-    BACKUPS.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(database, BACKUPS / f"master-{time.strftime('%Y%m%d-%H%M%S')}.db")
-    for old in sorted(BACKUPS.glob("master-*.db"))[:-KEEP_BACKUPS]:
-        old.unlink()
 
 
 def _load(path: Path, empty):

@@ -1,8 +1,16 @@
-"""Reading the rekordbox 6 library. Writes live in the steps that need them."""
+"""Reading the rekordbox 6 library, and the safety around writing it. Writes live in the steps that need them."""
 
+import os
 import shutil
+import subprocess
 import tempfile
+import time
 from pathlib import Path
+
+from . import audio
+
+BACKUPS = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "backups"
+KEEP_BACKUPS = 10
 
 
 def db_path() -> Path:
@@ -39,3 +47,26 @@ def collection_files() -> list[Path]:
             db.close()
             db.engine.dispose()  # release the file so the copy can be deleted
     return [f for f in files if f.is_file()]
+
+
+def running() -> bool:
+    """Rekordbox overwrites its database on exit, so it must be closed while the intake writes it."""
+    result = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rekordbox.exe", "/NH"],
+                            capture_output=True, text=True, creationflags=audio.CREATE_NO_WINDOW)
+    return "rekordbox.exe" in result.stdout.lower()
+
+
+def closed(ask) -> bool:
+    """True once rekordbox is closed. While it is open, asks the user to quit it, until they cancel."""
+    while running():
+        if not ask("Rekordbox is open. Quit rekordbox, then press Retry to carry on."):
+            return False
+    return True
+
+
+def backup(database: Path) -> None:
+    """A copy of master.db before every write, keeping the last few."""
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(database, BACKUPS / f"master-{time.strftime('%Y%m%d-%H%M%S')}.db")
+    for old in sorted(BACKUPS.glob("master-*.db"))[:-KEEP_BACKUPS]:
+        old.unlink()
