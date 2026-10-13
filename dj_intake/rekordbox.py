@@ -33,6 +33,33 @@ def local_path(folder_path: str, database: Path) -> Path:
     return path
 
 
+def playlist_paths(db) -> dict[str, object]:
+    """Every ordinary playlist (not folders or smart playlists) by its path, such as "Neuro / Liquid #1"."""
+    lists = db.get_playlist().all()
+    by_id = {str(p.ID): p for p in lists}
+
+    def path(p) -> str:
+        parent = by_id.get(str(p.ParentID))
+        return f"{path(parent)} / {p.Name}" if parent else p.Name
+
+    return {path(p): p for p in lists if p.Attribute == 0}
+
+
+def playlists() -> list[str]:
+    """Playlist paths for the menu, read from a copy of the database."""
+    from pyrekordbox import Rekordbox6Database
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copy = Path(folder) / "master.db"
+        copy_database(db_path(), copy)
+        db = Rekordbox6Database(path=str(copy))
+        try:
+            return sorted(playlist_paths(db), key=str.lower)
+        finally:
+            db.close()
+            db.engine.dispose()
+
+
 def collection_files() -> list[Path]:
     """Every file in the rekordbox collection that still exists, read from a copy of the database."""
     from pyrekordbox import Rekordbox6Database

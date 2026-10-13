@@ -1,7 +1,7 @@
 """Puts the run's tracks straight into the rekordbox collection and the run's playlist.
 
-The playlist is the one named on the wishlist row (an existing playlist of that name is added
-to), or one named after the day. Tracks you already have go in it too. Rekordbox must be closed,
+The playlist is the one picked or typed on the wishlist row (an existing one is added to, a new
+name is made at the top level), or one named after the day. Tracks you already have go in it too. Rekordbox must be closed,
 since it overwrites its database on exit: the run asks you to quit it, and if you cancel, tracks
 wait and go in on a later run.
 The database is backed up before every write.
@@ -56,8 +56,10 @@ def _apply(pending: dict[str, list[str]], log) -> tuple[int, int]:
     try:
         by_path = {rekordbox.local_path(c.FolderPath, database).as_posix().lower(): c
                    for c in db.get_content().all() if c.FolderPath}
+        existing = rekordbox.playlist_paths(db)
         for name, paths in pending.items():
-            playlist = db.get_playlist(Name=name, Attribute=0).first() or db.create_playlist(name)
+            playlist = existing.get(name) or db.create_playlist(name)  # a new name goes at the top level
+            existing[name] = playlist
             inside = {str(song.ContentID) for song in playlist.Songs}
             for text in paths:
                 path = Path(text)

@@ -11,7 +11,7 @@ class Wishlist(Step):
     order = 5
     settings = [
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
-        Setting("rekordbox", "Rekordbox playlist", ""),
+        Setting("rekordbox", "Rekordbox playlist", "", kind="playlist"),
     ]
 
     def run(self, ctx: Context, values: dict) -> None:

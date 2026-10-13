@@ -17,7 +17,8 @@ class Setting:
     label: str
     default: object
     unit: str = ""
-    kind: str = "text"  # text, file or folder (adds a Browse button), secret (hidden) or tick ("1" or "0")
+    kind: str = "text"  # text, file or folder (adds a Browse button), secret (hidden), tick ("1" or "0")
+    # or playlist (pick a rekordbox playlist or type a new name)
     per_genre: bool = False  # remembered separately for each genre
 
 

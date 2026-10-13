@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import genres, paths
+from . import genres, paths, rekordbox
 from .steps import Context, discover
 
 SETTINGS_FILE = paths.SETTINGS
@@ -135,6 +135,10 @@ class App:
                     box.state(["disabled"])
                 fields[setting.key] = value
                 continue
+            if setting.kind == "playlist":
+                self._playlist_picker(line, value)
+                fields[setting.key] = value
+                continue
             entry = ttk.Entry(line, textvariable=value, width=30 if setting.unit == "" else 8,
                               show="*" if setting.kind == "secret" else "")
             entry.pack(side="left")
@@ -147,6 +151,21 @@ class App:
                 ttk.Label(line, text=setting.unit).pack(side="left", padx=4)
             fields[setting.key] = value
         return fields
+
+    def _playlist_picker(self, parent, value: tk.StringVar):
+        """Your rekordbox playlists to pick from, or type a new name. Blank means today's date."""
+        picker = ttk.Combobox(parent, textvariable=value, width=40, values=[])
+        picker.pack(side="left")
+        Tooltip(picker, "Pick a rekordbox playlist or type a new name. Left blank, it is named after the day.")
+
+        def load():
+            try:
+                names = rekordbox.playlists()
+            except Exception:  # no rekordbox: typing a name still works
+                return
+            self.messages.put(("playlists", picker, names))
+
+        threading.Thread(target=load, daemon=True).start()
 
     def _add_genre(self, parent):
         names = [g.name for g in self.genres]
@@ -292,6 +311,9 @@ class App:
             line = self.messages.get()
             if line is None:
                 self.run_button.state(["!disabled"])
+                continue
+            if isinstance(line, tuple) and line[0] == "playlists":
+                line[1].configure(values=line[2])
                 continue
             if isinstance(line, tuple) and line[0] == "ask":
                 _, text, answered, answer = line
