@@ -32,12 +32,16 @@ class Tags(Step):
     def run(self, ctx: Context, values: dict) -> None:
         trusted = wanted.load()
         library = ctx.shared.get("library")
+        downloaded = ctx.shared.get("downloaded", {})  # file: the playlist track it was downloaded for
         for track in ctx.tracks:
             if track.skip:
                 continue
             tags = audio.read_tags(track.path)
             artist, title = _from_file(tags, track.path)
-            if self.id in track.cleared:
+            fetched_for = downloaded.get(str(track.path).lower())
+            if fetched_for:
+                artist, title = _dj_name(fetched_for, title, audio.mix_tag(title, track.path.name))
+            elif self.id in track.cleared:
                 if track.tags.get("use_playlist_name"):
                     artist, title = track.tags["suggested"]
             elif trusted:

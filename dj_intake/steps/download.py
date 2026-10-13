@@ -122,6 +122,9 @@ class Job:
             if time.time() - self.since > QUEUE_SECONDS:  # never listed: slskd turned it away
                 self.next(ctx)
         elif "Succeeded" in state:
+            local = _local_file(self.current["filename"])
+            if local:  # the tags step names it after this playlist track, whatever its own tags say
+                ctx.shared.setdefault("downloaded", {})[str(local).lower()] = (self.artist, self.title)
             self.done, self.current = True, None
         elif "Completed" in state:  # errored, rejected, timed out or cancelled
             self.next(ctx)
@@ -146,6 +149,13 @@ def _follow(ctx: Context, jobs: list[Job]) -> None:
             searching = sum(j.candidates is None for j in jobs)
             ctx.log(f"{done} downloaded, {going} downloading, {searching} still to search")
         time.sleep(CHECK_SECONDS)
+
+
+def _local_file(remote: str):
+    """Where slskd saved a finished download: its name, inside the uploader's folder name, newest first."""
+    name = PureWindowsPath(remote).name
+    found = sorted(paths.COMPLETE.rglob(name), key=lambda p: p.stat().st_mtime, reverse=True)
+    return found[0] if found else None
 
 
 def _not_downloaded_yet(missing: list[tuple[str, str]]) -> list[tuple[str, str]]:
