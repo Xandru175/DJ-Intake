@@ -17,4 +17,5 @@ if not exist tools\slskd\slskd.exe (
     del tools\slskd.zip
 )
 .venv\Scripts\python -m dj_intake.paths
+.venv\Scripts\python -m dj_intake.rekordbox_settings
 echo Setup done. Open DJ Intake, paste a playlist link and pick a Soulseek name and password.
