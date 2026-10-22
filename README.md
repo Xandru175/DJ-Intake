@@ -15,11 +15,11 @@ if rekordbox is open, the run asks you to quit it first. Settings are remembered
 
 ## Music sync
 
-`.venv\Scripts\python -m dj_intake.music_sync` keeps `Music\Library` on the laptop and `F:\Music`
-on the SSD the same, and copies rekordbox's database to the SSD. A scheduled task runs it every
-Monday. The laptop is the master: rekordbox runs from the laptop. A track deleted on one side moves
-to `Removed` beside the music folder on the other side; nothing is deleted. `--dry-run` shows what
-it would do. The module's header has the rules.
+`.venv\Scripts\python -m dj_intake.music_sync` makes the SSD a copy of the laptop: `F:\Music`
+follows `Music\Library`, and rekordbox's database is copied to the SSD. A scheduled task runs it
+every Monday. Nothing comes back from the SSD except on the first run, which fills the laptop. A
+file the laptop no longer has moves to `F:\Music Removed`; nothing is deleted. `--dry-run` shows
+what it would do. The module's header has the rules.
 
 ## Adding a step
 
