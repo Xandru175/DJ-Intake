@@ -13,6 +13,14 @@ slskd may use the network, allow it. Tracks go straight into rekordbox, in the p
 if rekordbox is open, the run asks you to quit it first. Settings are remembered in
 `%APPDATA%\DJ-Intake\settings.json`.
 
+## Music sync
+
+`.venv\Scripts\python -m dj_intake.music_sync` keeps `Music\Library` on the laptop and `F:\Music`
+on the SSD the same, and copies rekordbox's database to the SSD. A scheduled task runs it every
+Monday. The laptop is the master: rekordbox runs from the laptop. A track deleted on one side moves
+to `Removed` beside the music folder on the other side; nothing is deleted. `--dry-run` shows what
+it would do. The module's header has the rules.
+
 ## Adding a step
 
 Add a module to `dj_intake/steps/` with a `Step` subclass: an `id`, a `title`, a `description`,
