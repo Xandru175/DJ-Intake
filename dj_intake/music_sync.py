@@ -16,11 +16,12 @@ Removed"), except any named by --keep. --keep-dropped leaves them all. Either wa
 about again. Nothing is deleted.
 
 The database is copied only while rekordbox is closed, after collection tracks still pointing at the
-SSD's music folder are repointed at the laptop's copy.
+SSD's music folder are repointed at the laptop's copy. A laptop database much smaller than the SSD's
+copy is not copied (--allow-smaller-database once checked): rekordbox can end up on its empty default.
 
 Exit codes: 0 done, 2 SSD not plugged in, 3 stopped before removing a lot (rerun with
---allow-removals once checked), 4 music synced but rekordbox was open, so the database waits,
-5 tracks left the collection (rerun with --remove-dropped or --keep-dropped).
+--allow-removals or --allow-smaller-database once checked), 4 music synced but rekordbox was open,
+so the database waits, 5 tracks left the collection (rerun with --remove-dropped or --keep-dropped).
 """
 
 import json
@@ -130,28 +131,31 @@ def laptop_copy(folder_path: str, laptop: Path) -> Path | None:
     return None
 
 
-def collection(laptop: Path) -> set[str] | None:
-    """The collection's tracks in the laptop's music folder, by key, read from a copy of the database
-    so rekordbox can stay open. A track still on the SSD counts as its laptop copy. None when the
-    database cannot be read."""
+def track_paths(database: Path) -> list[str]:
+    """Every collection track's file path, read from a copy of the database so rekordbox can stay open."""
     from pyrekordbox import Rekordbox6Database  # slow import, only when needed
 
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copied = Path(folder) / "master.db"
+        rekordbox.copy_database(database, copied)
+        db = Rekordbox6Database(path=str(copied))
+        try:
+            return [c.FolderPath for c in db.get_content().all() if c.FolderPath]
+        finally:
+            db.close()
+            db.engine.dispose()  # release the file so the copy can be deleted
+
+
+def collection(laptop: Path) -> set[str] | None:
+    """The collection's tracks in the laptop's music folder, by key. A track still on the SSD counts
+    as its laptop copy. None when the database cannot be read."""
     try:
         database, _ = live_database()
     except (OSError, ValueError, KeyError, TypeError):
         return None
     if not database.is_file():
         return None
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        copied = Path(folder) / "master.db"
-        rekordbox.copy_database(database, copied)
-        db = Rekordbox6Database(path=str(copied))
-        try:
-            paths = [c.FolderPath for c in db.get_content().all() if c.FolderPath]
-        finally:
-            db.close()
-            db.engine.dispose()  # release the file so the copy can be deleted
-    keys = (key_in(laptop_copy(p, laptop) or p, laptop) for p in paths)
+    keys = (key_in(laptop_copy(p, laptop) or p, laptop) for p in track_paths(database))
     return {key for key in keys if key}
 
 
@@ -295,7 +299,7 @@ def copy_database(database: Path, share: Path, dry_run: bool) -> None:
     print(f"Copied the database and its analysis files to {SSD_DATABASE}.")
 
 
-def sync_database(laptop: Path, dry_run: bool) -> None:
+def sync_database(laptop: Path, args: list[str], dry_run: bool) -> None:
     try:
         database, share = live_database()
     except (OSError, ValueError, KeyError, TypeError):
@@ -305,6 +309,13 @@ def sync_database(laptop: Path, dry_run: bool) -> None:
         print(f"Rekordbox's database is still on the SSD ({database}), so it was left alone. "
               "Move it to the laptop in rekordbox's preferences, then run again.")
         return
+    latest = SSD_DATABASE / "master.db"
+    if latest.is_file() and "--allow-smaller-database" not in args:
+        ours, theirs = len(track_paths(database)), len(track_paths(latest))
+        if ours < (1 - MAX_REMOVED_SHARE) * theirs:
+            raise Stop(f"Music is synced, but the laptop's database has {ours} tracks and the SSD's copy has "
+                       f"{theirs}: rekordbox may be on the wrong database, so it was not copied. Run again with "
+                       "--allow-smaller-database only if the smaller one is right.", 3)
     if rekordbox.running():
         raise Stop("Music is synced, but rekordbox is open, so the database waits. "
                    "Quit rekordbox and run again.", 4)
@@ -325,7 +336,7 @@ def sync(args: list[str]) -> None:
     if tracks is not None and not dry_run:
         state["collection"] = sorted(tracks)
         save_state(state)
-    sync_database(LAPTOP_MUSIC, dry_run)
+    sync_database(LAPTOP_MUSIC, args, dry_run)
 
 
 def main(args: list[str]) -> int:
