@@ -104,7 +104,7 @@ def remove(root: Path, rel: str) -> None:
 
 def load_state() -> dict:
     try:
-        return json.loads(STATE.read_text(encoding="utf-8"))
+        return json.loads(STATE.read_text(encoding="utf-8-sig"))  # a hand edit in Windows adds a BOM
     except (OSError, ValueError):
         return {}
 
@@ -246,13 +246,31 @@ def sync_music(laptop: Path, ssd: Path, state: dict, dropped: set[str], dry_run:
         print(f"{'Would move' if dry_run else 'Moved'} to Removed (not on the laptop): {ssd / f.rel}")
 
 
+def move_track(db, content, target: Path) -> bool:
+    """Points a collection track at target. Its analysis files carry the path too and change with it
+    when pyrekordbox can read them. Some newer ones it cannot, and then only the database changes,
+    which is what rekordbox finds the file by. False when only the database changed."""
+    from construct import ConstructError
+
+    try:
+        db.update_content_path(content, target, commit=False)
+        return True
+    except (ConstructError, OSError):  # raised while reading the analysis files, before anything changed
+        old, path = content.FolderPath, target.as_posix()
+        content.FolderPath = path
+        if content.OrgFolderPath == old:
+            content.OrgFolderPath = path
+        content.FileNameL = target.name
+        return False
+
+
 def repoint(database: Path, laptop: Path, dry_run: bool) -> None:
     from pyrekordbox import Rekordbox6Database  # slow import, only when needed
 
     if not dry_run:
         rekordbox.backup(database)
     db = Rekordbox6Database(path=str(database))
-    moved, missing = 0, []
+    moved, database_only, missing = 0, 0, []
     try:
         for content in db.get_content().all():
             target = laptop_copy(content.FolderPath or "", laptop)
@@ -260,18 +278,19 @@ def repoint(database: Path, laptop: Path, dry_run: bool) -> None:
                 continue
             if not target.is_file():
                 missing.append(content.FolderPath)
-            elif not dry_run:
-                db.update_content_path(content, target, commit=False)
-                moved += 1
-            else:
-                moved += 1
+                continue
+            moved += 1
+            if not dry_run and not move_track(db, content, target):
+                database_only += 1
         if moved and not dry_run:
             db.commit()
     finally:
         db.close()
         db.engine.dispose()
     if moved:
-        print(f"{'Would repoint' if dry_run else 'Repointed'} {moved} collection tracks at the laptop's copy.")
+        print(f"{'Would repoint' if dry_run else 'Repointed'} {moved} collection tracks at the laptop's copy"
+              + (f" ({database_only} in the database only: pyrekordbox cannot read their analysis files)."
+                 if database_only else "."))
     for path in missing:
         print(f"In the collection but on neither side: {path}")
 
