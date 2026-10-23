@@ -2,23 +2,34 @@
 it every Monday:
 
     .venv\\Scripts\\python -m dj_intake.music_sync [--dry-run] [--allow-removals]
+        [--remove-dropped [--keep=<file>]... | --keep-dropped]
 
 The laptop is the master and the SSD only copies it: rekordbox runs from the laptop's database and
 plays the laptop's files. The first run fills the laptop from the SSD, where the music used to
 live. After that nothing comes back from the SSD: a file the laptop no longer has, or an SSD copy
-that differs from the laptop's, moves to "Music Removed" beside the SSD's music folder. Nothing is
-deleted. The database is copied only while rekordbox is closed, after collection tracks still
-pointing at the SSD's music folder are repointed at the laptop's copy.
+that differs from the laptop's, moves to "Music Removed" beside the SSD's music folder.
+
+A track removed from the rekordbox collection since the last sync leaves both folders, but only once
+asked, in case rekordbox lost it by mistake: the run lists them and stops. --remove-dropped moves
+them to "Library Removed" beside the laptop's music folder (and so the SSD copies to "Music
+Removed"), except any named by --keep. --keep-dropped leaves them all. Either way they are not asked
+about again. Nothing is deleted.
+
+The database is copied only while rekordbox is closed, after collection tracks still pointing at the
+SSD's music folder are repointed at the laptop's copy.
 
 Exit codes: 0 done, 2 SSD not plugged in, 3 stopped before removing a lot (rerun with
---allow-removals once checked), 4 music synced but rekordbox was open, so the database waits.
+--allow-removals once checked), 4 music synced but rekordbox was open, so the database waits,
+5 tracks left the collection (rerun with --remove-dropped or --keep-dropped).
 """
 
 import json
+import logging
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -28,9 +39,9 @@ from . import audio, rekordbox
 LAPTOP_MUSIC = Path.home() / "Music" / "Library"
 SSD_MUSIC = Path("F:/Music")
 SSD_DATABASE = Path("F:/PIONEER/Master")  # where rekordbox kept its database before it moved to the laptop
-STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "music_sync.json"  # there once the laptop is filled
+STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "music_sync.json"  # what the last run saw
 OPTIONS = Path(os.environ.get("APPDATA", Path.home())) / "Pioneer" / "rekordboxAgent" / "storage" / "options.json"
-MAX_REMOVED_SHARE = 0.1  # a run that would remove more of the SSD's music than this stops and asks
+MAX_REMOVED_SHARE = 0.1  # removing more of the SSD's music, or of the collection, than this is flagged
 KEEP_DATABASE_COPIES = 4  # earlier databases kept on the SSD beside the latest
 SAME_TIME = 2.0  # seconds: FAT drives store modified times to the nearest two seconds
 JUNK = {"desktop.ini", "thumbs.db"}
@@ -63,6 +74,12 @@ def scan(root: Path) -> dict[str, File]:
     return files
 
 
+def key_in(path: str | Path, root: Path) -> str | None:
+    """A path's lower-case key under root, or None for a path outside it."""
+    path, root = Path(path).as_posix().lower(), root.as_posix().lower() + "/"
+    return path[len(root):] if path.startswith(root) else None
+
+
 def removed_folder(root: Path) -> Path:
     """Beside the music folder, not in it, so nothing that reads the library finds removed tracks."""
     return root.with_name(root.name + " Removed") / time.strftime("%Y-%m-%d")
@@ -84,53 +101,16 @@ def remove(root: Path, rel: str) -> None:
     shutil.move(root / rel, target)
 
 
-def seed(laptop: Path, ssd: Path, left: dict[str, File], right: dict[str, File], dry_run: bool) -> None:
-    """The first run only: the music used to live on the SSD, so the laptop starts as a copy of it."""
-    missing = [f for key, f in right.items() if key not in left]
-    if not dry_run:
-        for f in missing:
-            copy(ssd / f.rel, laptop / f.rel)
-        STATE.parent.mkdir(parents=True, exist_ok=True)
-        STATE.write_text(json.dumps({"seeded": time.strftime("%Y-%m-%d")}), encoding="utf-8")
-    left.update((f.rel.lower(), f) for f in missing)  # copy2 keeps sizes and times, so these now match
-    print(f"{'Would fill' if dry_run else 'Filled'} the laptop with {len(missing)} files from the SSD (first run).")
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
-def sync_music(laptop: Path, ssd: Path, dry_run: bool, allow_removals: bool) -> None:
-    if not ssd.is_dir():
-        raise Stop(f"The SSD's music folder {ssd} is not there. Plug the SSD in and run again.", 2)
-    laptop.mkdir(parents=True, exist_ok=True)
-    left, right = scan(laptop), scan(ssd)
-    if not STATE.exists():
-        seed(laptop, ssd, left, right, dry_run)
-    if not left:
-        raise Stop(f"The laptop's music folder {laptop} is empty, so nothing was synced. Check it.", 3)
-
-    to_ssd, replaced = [], []
-    for key, l in left.items():
-        r = right.get(key)
-        if r is None:
-            to_ssd.append(l)
-        elif l.size != r.size or abs(l.mtime - r.mtime) > SAME_TIME:
-            to_ssd.append(l)
-            replaced.append(r)
-    removals = [r for key, r in right.items() if key not in left]
-
-    if removals and not allow_removals and len(removals) > MAX_REMOVED_SHARE * len(right):
-        lines = "\n".join(f"  {ssd / f.rel}" for f in removals)
-        raise Stop(f"Stopped: {len(removals)} files on the SSD are not on the laptop and would move to "
-                   f"Removed:\n{lines}\nRun again with --allow-removals if that is right.", 3)
-
-    if not dry_run:
-        for f in replaced + removals:
-            remove(ssd, f.rel)
-        for f in to_ssd:
-            copy(laptop / f.rel, ssd / f.rel)
-
-    print(f"{'Would copy' if dry_run else 'Copied'} {len(to_ssd)} files to the SSD "
-          f"({len(replaced)} of them replaced a different SSD copy, now in Removed).")
-    for f in removals:
-        print(f"{'Would move' if dry_run else 'Moved'} to Removed (not on the laptop): {ssd / f.rel}")
+def save_state(state: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
 
 
 def live_database() -> tuple[Path, Path]:
@@ -148,6 +128,118 @@ def laptop_copy(folder_path: str, laptop: Path) -> Path | None:
             and path[2:].lower().startswith(tail.lower()):
         return laptop / path[2 + len(tail):]
     return None
+
+
+def collection(laptop: Path) -> set[str] | None:
+    """The collection's tracks in the laptop's music folder, by key, read from a copy of the database
+    so rekordbox can stay open. A track still on the SSD counts as its laptop copy. None when the
+    database cannot be read."""
+    from pyrekordbox import Rekordbox6Database  # slow import, only when needed
+
+    try:
+        database, _ = live_database()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not database.is_file():
+        return None
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copied = Path(folder) / "master.db"
+        rekordbox.copy_database(database, copied)
+        db = Rekordbox6Database(path=str(copied))
+        try:
+            paths = [c.FolderPath for c in db.get_content().all() if c.FolderPath]
+        finally:
+            db.close()
+            db.engine.dispose()  # release the file so the copy can be deleted
+    keys = (key_in(laptop_copy(p, laptop) or p, laptop) for p in paths)
+    return {key for key in keys if key}
+
+
+def drop_tracks(laptop: Path, before: list[str] | None, now: set[str] | None, args: list[str],
+                dry_run: bool) -> set[str]:
+    """Files whose track was in the collection at the last sync and is not now. Returns the keys
+    moved out, which the SSD then follows."""
+    if before is None or now is None:
+        return set()
+    left = scan(laptop)
+    gone = [left[key] for key in sorted(set(before) - now) if key in left]
+    if not gone:
+        return set()
+    if "--keep-dropped" in args:
+        print(f"Kept {len(gone)} files whose tracks left the collection. They are not asked about again.")
+        return set()
+    if "--remove-dropped" not in args:
+        lines = "\n".join(f"  {laptop / f.rel}" for f in gone)
+        warning = (f"\nThat is {len(gone)} of the {len(before)} tracks the collection had: check rekordbox "
+                   "opened the right database." if len(gone) > MAX_REMOVED_SHARE * len(before) else "")
+        raise Stop(f"{len(gone)} tracks left the rekordbox collection since the last sync:\n{lines}{warning}\n"
+                   "Run again with --remove-dropped to take them out of the music folder and off the SSD "
+                   "(adding --keep=<file> for any to keep), or with --keep-dropped to leave them all.", 5)
+    keep = {key_in(a.split("=", 1)[1], laptop) or a.split("=", 1)[1].replace("\\", "/").lower()
+            for a in args if a.startswith("--keep=")}
+    removing = [f for f in gone if f.rel.lower() not in keep]
+    if not dry_run:
+        for f in removing:
+            remove(laptop, f.rel)
+    print(f"{'Would move' if dry_run else 'Moved'} {len(removing)} files whose tracks left the collection "
+          f"to {removed_folder(laptop)}, kept {len(gone) - len(removing)}.")
+    return {f.rel.lower() for f in removing}
+
+
+def seed(laptop: Path, ssd: Path, left: dict[str, File], right: dict[str, File], state: dict,
+         dry_run: bool) -> None:
+    """The first run only: the music used to live on the SSD, so the laptop starts as a copy of it."""
+    missing = [f for key, f in right.items() if key not in left]
+    if not dry_run:
+        for f in missing:
+            copy(ssd / f.rel, laptop / f.rel)
+        state["seeded"] = time.strftime("%Y-%m-%d")
+        save_state(state)
+    left.update((f.rel.lower(), f) for f in missing)  # copy2 keeps sizes and times, so these now match
+    print(f"{'Would fill' if dry_run else 'Filled'} the laptop with {len(missing)} files from the SSD (first run).")
+
+
+def sync_music(laptop: Path, ssd: Path, state: dict, dropped: set[str], dry_run: bool,
+               allow_removals: bool) -> None:
+    if not dry_run:
+        laptop.mkdir(parents=True, exist_ok=True)
+    left, right = scan(laptop), scan(ssd)
+    for key in dropped:  # already moved out, or would be in a dry run
+        left.pop(key, None)
+    if "seeded" not in state:
+        seed(laptop, ssd, left, right, state, dry_run)
+    if not left:
+        raise Stop(f"The laptop's music folder {laptop} is empty, so nothing was synced. Check it.", 3)
+
+    to_ssd, replaced = [], []
+    for key, l in left.items():
+        r = right.get(key)
+        if r is None:
+            to_ssd.append(l)
+        elif l.size != r.size or abs(l.mtime - r.mtime) > SAME_TIME:
+            to_ssd.append(l)
+            replaced.append(r)
+    removals = [r for key, r in right.items() if key not in left]
+    unasked = [f for f in removals if f.rel.lower() not in dropped]
+
+    if unasked and not allow_removals and len(unasked) > MAX_REMOVED_SHARE * len(right):
+        lines = "\n".join(f"  {ssd / f.rel}" for f in unasked)
+        raise Stop(f"Stopped: {len(unasked)} files on the SSD are not on the laptop and would move to "
+                   f"Removed:\n{lines}\nRun again with --allow-removals if that is right.", 3)
+
+    if not dry_run:
+        for f in replaced + removals:
+            remove(ssd, f.rel)
+        for f in to_ssd:
+            copy(laptop / f.rel, ssd / f.rel)
+
+    print(f"{'Would copy' if dry_run else 'Copied'} {len(to_ssd)} files to the SSD "
+          f"({len(replaced)} of them replaced a different SSD copy, now in Removed).")
+    if len(removals) > len(unasked):
+        print(f"{'Would move' if dry_run else 'Moved'} {len(removals) - len(unasked)} SSD copies of those "
+              "tracks to Removed with them.")
+    for f in unasked:
+        print(f"{'Would move' if dry_run else 'Moved'} to Removed (not on the laptop): {ssd / f.rel}")
 
 
 def repoint(database: Path, laptop: Path, dry_run: bool) -> None:
@@ -220,11 +312,28 @@ def sync_database(laptop: Path, dry_run: bool) -> None:
     copy_database(database, share, dry_run)
 
 
-def main(args: list[str]) -> int:
+def sync(args: list[str]) -> None:
     dry_run = "--dry-run" in args
+    if not SSD_MUSIC.is_dir():
+        raise Stop(f"The SSD's music folder {SSD_MUSIC} is not there. Plug the SSD in and run again.", 2)
+    state = load_state()
+    tracks = collection(LAPTOP_MUSIC)
+    if tracks is None:
+        print("Rekordbox's database could not be read, so no files were checked against the collection.")
+    dropped = drop_tracks(LAPTOP_MUSIC, state.get("collection"), tracks, args, dry_run)
+    sync_music(LAPTOP_MUSIC, SSD_MUSIC, state, dropped, dry_run, "--allow-removals" in args)
+    if tracks is not None and not dry_run:
+        state["collection"] = sorted(tracks)
+        save_state(state)
+    sync_database(LAPTOP_MUSIC, dry_run)
+
+
+def main(args: list[str]) -> int:
+    import pyrekordbox  # noqa: F401  it sets its log level when imported, so quieten it after
+
+    logging.getLogger("pyrekordbox").setLevel(logging.ERROR)  # its notes on missing side files are noise here
     try:
-        sync_music(LAPTOP_MUSIC, SSD_MUSIC, dry_run, "--allow-removals" in args)
-        sync_database(LAPTOP_MUSIC, dry_run)
+        sync(args)
     except Stop as stop:
         print(stop)
         return stop.code
