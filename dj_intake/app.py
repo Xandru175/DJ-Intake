@@ -38,6 +38,7 @@ class App:
         # settings remembered per genre: {step id: {genre id: {key: value}}}
         self.by_genre: dict[str, dict] = {s.id: self.saved.get(s.id, {}).get("by_genre", {}) for s in self.steps}
         self.per_genre: list[tuple[str, object, tk.StringVar]] = []
+        self.standalone_buttons: list[ttk.Button] = []
 
         root.title("DJ Intake")
         root.geometry(self.saved.get("window", "760x900"))
@@ -88,6 +89,18 @@ class App:
         saved = self.saved.get(step.id, {})
         row = ttk.Frame(parent)
         row.pack(fill="x", pady=3)
+
+        if step.standalone:
+            self.ticks[step.id] = tk.BooleanVar(value=False)
+            ttk.Label(row, text=step.title).pack(anchor="w")
+            fields_frame = ttk.Frame(row)
+            fields_frame.pack(fill="x")
+            self.fields[step.id] = self._add_fields(fields_frame, step.id, step.settings, saved, step.built)
+            button = ttk.Button(fields_frame, text="Run this", command=lambda: self.run(only=step))
+            button.pack(anchor="w", padx=22, pady=(2, 0))
+            Tooltip(button, step.description)
+            self.standalone_buttons.append(button)
+            return
 
         tick = tk.BooleanVar(value=saved.get("enabled", step.default_on) and step.built)
         self.ticks[step.id] = tick
@@ -222,11 +235,13 @@ class App:
         data["work_folder"] = self.work_folder.get().strip() or str(paths.DEFAULT)
         return data
 
-    def run(self):
+    def run(self, only=None):
+        """Run the ticked steps, or only the standalone step whose button was pressed."""
         data = self._collect_settings()
         save(data)
-        problems = [f"{step.title}: {problem}" for step in self.steps
-                    if step.built and (not step.optional or data[step.id]["enabled"])
+        chosen = [only] if only else [s for s in self.steps if not s.standalone]
+        problems = [f"{step.title}: {problem}" for step in chosen
+                    if step.built and (only or not step.optional or data[step.id]["enabled"])
                     for problem in [step.check(data[step.id])] if problem]
         try:
             paths.use(Path(data["work_folder"]))
@@ -238,21 +253,22 @@ class App:
             return
         if not self.log_box.winfo_manager():
             self.log_box.pack(fill="x")
-        self.run_button.state(["disabled"])
-        threading.Thread(target=self._run_steps, args=(data,), daemon=True).start()
+        for button in [self.run_button] + self.standalone_buttons:
+            button.state(["disabled"])
+        threading.Thread(target=self._run_steps, args=(data, None, -1, only), daemon=True).start()
 
-    def _run_steps(self, data: dict, ctx: Context | None = None, after: int = -1):
-        """Run every ticked step (and every always-on one) whose order is after `after`."""
+    def _run_steps(self, data: dict, ctx: Context | None = None, after: int = -1, only=None):
+        """Run every ticked step (and every always-on one) whose order is after `after`, or only `only`."""
         if ctx is None:
             genre = next(g for g in self.genres if g.id == data["genre"]["id"])
             folders = {Path(v["folder"]) for v in data["file_into_library"].get("by_genre", {}).values()
                        if v.get("folder")}
             ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders), ask=self._ask)
         try:
-            for step in self.steps:
+            for step in [only] if only else self.steps:
                 if step.order <= after or not step.built:
                     continue
-                if step.optional and not data[step.id]["enabled"]:
+                if not only and (step.standalone or step.optional and not data[step.id]["enabled"]):
                     continue
                 ctx.log(f"--- {step.title}")
                 step.run(ctx, data[step.id])
@@ -310,7 +326,8 @@ class App:
         while not self.messages.empty():
             line = self.messages.get()
             if line is None:
-                self.run_button.state(["!disabled"])
+                for button in [self.run_button] + self.standalone_buttons:
+                    button.state(["!disabled"])
                 continue
             if isinstance(line, tuple) and line[0] == "playlists":
                 line[1].configure(values=line[2])

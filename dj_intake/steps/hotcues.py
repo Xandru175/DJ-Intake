@@ -34,35 +34,47 @@ class Hotcues(Step):
             except Exception as error:
                 ctx.log(f"No hotcues ({error}): {track.path.name}")
                 continue
-            found = {}
-            cues, missing = [], []
-            for rule in rules:
-                event = known.get(rule["event"])
-                if event is None:
-                    continue
-                if event.id not in found:
-                    found[event.id] = event.find(bars, ctx.genre)
-                if not found[event.id]:
-                    missing.append(event.name)
-                    continue
-                first = found[event.id][0]
-                shift = {"before": -1, "after": 1}.get(rule["when"], 0) * int(rule["bars"])
-                start = bars.time(first.bar + shift)
-                if start < 0:
-                    missing.append(f"{event.name} (cue would be before the track starts)")
-                    continue
-                name = event.name if not shift else f"{abs(shift)} bars {rule['when']} {event.name}"
-                cues.append({"slot": rule["slot"], "start": start, "colour": palette.COLOURS[rule["colour"]],
-                             "name": name, "confidence": first.confidence})
-            track.tags["cues"] = _assign_slots(cues)
+            cues, missing = place(bars, rules, ctx.genre, known)
+            track.tags["cues"] = cues
             placed = ", ".join(f"{SLOTS[c['slot']]} {c['name']}" for c in track.tags["cues"])
             note = f", not found: {', '.join(missing)}" if missing else ""
             ctx.log(f"Hotcues {placed or 'none'}{note}: {track.path.name}")
 
 
-def _assign_slots(cues: list[dict]) -> list[dict]:
+def place(bars: events.Bars, rules: list[dict], genre, known: dict, taken: set[int] = frozenset()
+          ) -> tuple[list[dict], list[str]]:
+    """The cues the rules put on one track, and what was not placed and why. Slots in taken
+    (0 is A) already hold a hotcue: a rule asking for one is not placed, "next free" skips them."""
+    found = {}
+    cues, missing = [], []
+    for rule in rules:
+        event = known.get(rule["event"])
+        if event is None:
+            continue
+        if event.id not in found:
+            found[event.id] = event.find(bars, genre)
+        if not found[event.id]:
+            missing.append(event.name)
+            continue
+        first = found[event.id][0]
+        shift = {"before": -1, "after": 1}.get(rule["when"], 0) * int(rule["bars"])
+        start = bars.time(first.bar + shift)
+        if start < 0:
+            missing.append(f"{event.name} (cue would be before the track starts)")
+            continue
+        name = event.name if not shift else f"{abs(shift)} bars {rule['when']} {event.name}"
+        if rule["slot"] in SLOTS and SLOTS.index(rule["slot"]) in taken:
+            missing.append(f"{name} (hotcue {rule['slot']} already set)")
+            continue
+        cues.append({"slot": rule["slot"], "start": start, "colour": palette.COLOURS[rule["colour"]],
+                     "colour_name": rule["colour"],
+                     "name": name, "confidence": first.confidence})
+    return _assign_slots(cues, taken), missing
+
+
+def _assign_slots(cues: list[dict], taken: set[int] = frozenset()) -> list[dict]:
     """Fixed slots first; "next free" ones, and a second rule asking for a taken slot, fill the gaps from A."""
-    used, placed, waiting = set(), [], []
+    used, placed, waiting = set(taken), [], []
     for cue in cues:
         slot = SLOTS.index(cue["slot"]) if cue["slot"] in SLOTS else None
         if slot is None or slot in used:

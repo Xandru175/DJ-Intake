@@ -55,6 +55,7 @@ class Step:
     built = True
     default_on = True  # ticked the first time the menu opens
     optional = True  # False: always runs, no row in the menu
+    standalone = False  # True: not part of Run; its row has its own button that runs only this step
     hold_title = ""  # heading for files this step holds, in the decision window
     hold_hint = "Ticked: keep. Unticked: rejected."  # what ticking means, under the heading
     reject_folder = ""  # where held files you do not keep go
