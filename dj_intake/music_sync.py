@@ -19,6 +19,9 @@ The database is copied only while rekordbox is closed, after collection tracks s
 SSD's music folder are repointed at the laptop's copy. A laptop database much smaller than the SSD's
 copy is not copied (--allow-smaller-database once checked): rekordbox can end up on its empty default.
 
+Every run lists the collection tracks whose file is not in the laptop's music folder: missing from
+it, or kept outside it, where the SSD never gets a copy.
+
 Exit codes: 0 done, 2 SSD not plugged in, 3 stopped before removing a lot (rerun with
 --allow-removals or --allow-smaller-database once checked), 4 music synced but rekordbox was open,
 so the database waits, 5 tracks left the collection (rerun with --remove-dropped or --keep-dropped).
@@ -32,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
@@ -39,6 +43,7 @@ from . import audio, rekordbox
 
 LAPTOP_MUSIC = Path.home() / "Music" / "Library"
 SSD_MUSIC = Path("F:/Music")
+SAMPLER = Path.home() / "Music" / "rekordbox" / "Sampler"  # rekordbox's own sounds, in the collection from install
 SSD_DATABASE = Path("F:/PIONEER/Master")  # where rekordbox kept its database before it moved to the laptop
 STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "music_sync.json"  # what the last run saw
 OPTIONS = Path(os.environ.get("APPDATA", Path.home())) / "Pioneer" / "rekordboxAgent" / "storage" / "options.json"
@@ -146,17 +151,43 @@ def track_paths(database: Path) -> list[str]:
             db.engine.dispose()  # release the file so the copy can be deleted
 
 
-def collection(laptop: Path) -> set[str] | None:
-    """The collection's tracks in the laptop's music folder, by key. A track still on the SSD counts
-    as its laptop copy. None when the database cannot be read."""
+class Collection(NamedTuple):
+    keys: set[str]  # the tracks in the laptop's music folder
+    missing: list[Path]  # where the laptop's music folder should hold a track, but nothing is there
+    outside: list[Path]  # tracks whose file lives outside the music folder, so the SSD never gets them
+
+
+def top_folder(path: Path) -> Path:
+    """Two folders down from the user's Music folder ("PioneerDJ/Imported from Device"), not one line
+    per album; a path anywhere else, its own folder."""
+    music = Path.home() / "Music"
+    key = key_in(path, music)
+    if key is None:
+        return path.parent
+    return music.joinpath(*path.relative_to(music).parts[:-1][:2])
+
+
+def collection(laptop: Path) -> Collection | None:
+    """The collection's tracks, by key. A track still on the SSD counts as its laptop copy. None when
+    the database cannot be read."""
     try:
         database, _ = live_database()
     except (OSError, ValueError, KeyError, TypeError):
         return None
     if not database.is_file():
         return None
-    keys = (key_in(laptop_copy(p, laptop) or p, laptop) for p in track_paths(database))
-    return {key for key in keys if key}
+    found = Collection(set(), [], [])
+    for path in track_paths(database):
+        target = laptop_copy(path, laptop) or Path(path)
+        key = key_in(target, laptop)
+        if key is None:
+            if key_in(target, SAMPLER) is None:
+                found.outside.append(target)
+            continue
+        found.keys.add(key)
+        if not target.is_file():
+            found.missing.append(target)
+    return found
 
 
 def drop_tracks(laptop: Path, before: list[str] | None, now: set[str] | None, args: list[str],
@@ -270,14 +301,11 @@ def repoint(database: Path, laptop: Path, dry_run: bool) -> None:
     if not dry_run:
         rekordbox.backup(database)
     db = Rekordbox6Database(path=str(database))
-    moved, database_only, missing = 0, 0, []
+    moved, database_only = 0, 0
     try:
         for content in db.get_content().all():
             target = laptop_copy(content.FolderPath or "", laptop)
-            if target is None:
-                continue
-            if not target.is_file():
-                missing.append(content.FolderPath)
+            if target is None or not target.is_file():  # sync() has already warned about a missing one
                 continue
             moved += 1
             if not dry_run and not move_track(db, content, target):
@@ -291,8 +319,6 @@ def repoint(database: Path, laptop: Path, dry_run: bool) -> None:
         print(f"{'Would repoint' if dry_run else 'Repointed'} {moved} collection tracks at the laptop's copy"
               + (f" ({database_only} in the database only: pyrekordbox cannot read their analysis files)."
                  if database_only else "."))
-    for path in missing:
-        print(f"In the collection but on neither side: {path}")
 
 
 def copy_database(database: Path, share: Path, dry_run: bool) -> None:
@@ -350,10 +376,19 @@ def sync(args: list[str]) -> None:
     tracks = collection(LAPTOP_MUSIC)
     if tracks is None:
         print("Rekordbox's database could not be read, so no files were checked against the collection.")
-    dropped = drop_tracks(LAPTOP_MUSIC, state.get("collection"), tracks, args, dry_run)
+    else:
+        for path in tracks.missing:
+            print(f"In the collection but not in the music folder: {path}")
+        if tracks.outside:
+            print(f"{len(tracks.outside)} collection tracks are outside the music folder, so not on the SSD:")
+            folders = Counter(top_folder(path) for path in tracks.outside)
+            for folder, count in sorted(folders.items()):
+                print(f"  {count} in {folder}")
+    keys = tracks.keys if tracks else None
+    dropped = drop_tracks(LAPTOP_MUSIC, state.get("collection"), keys, args, dry_run)
     sync_music(LAPTOP_MUSIC, SSD_MUSIC, state, dropped, dry_run, "--allow-removals" in args)
-    if tracks is not None and not dry_run:
-        state["collection"] = sorted(tracks)
+    if keys is not None and not dry_run:
+        state["collection"] = sorted(keys)
         save_state(state)
     sync_database(LAPTOP_MUSIC, args, dry_run)
 
