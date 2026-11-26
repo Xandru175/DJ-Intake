@@ -48,7 +48,8 @@ class RekordboxXml(Step):
             if path not in state["tracks"] and Path(path).exists():
                 tags = audio.read_tags(Path(path))
                 state["tracks"][path] = {"artist": tags["artist"], "title": tags["title"] or Path(path).stem,
-                                         "duration": round(tags["duration"]), "grid": None, "cues": [], "genre": ""}
+                                         "duration": round(tags["duration"]), "grid": None, "cues": [], "genre": "",
+                                         "owned": True}  # yours already: listed, never changed
             if path in state["tracks"] and path not in entries:
                 entries.append(path)
                 owned += 1

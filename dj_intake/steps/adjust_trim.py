@@ -35,7 +35,8 @@ class AdjustTrim(Step):
         database = rekordbox.db_path()
         amount = float(values["amount"])
         done = _load(DONE, [])
-        wanted = {Path(p).as_posix() for p in _load(XML_STATE, {"tracks": {}})["tracks"]} - set(done)
+        wanted = {Path(p).as_posix() for p, track in _load(XML_STATE, {"tracks": {}})["tracks"].items()
+                  if not track.get("owned")} - set(done)  # a track you already had keeps its gain
         if not wanted:
             ctx.log("No imported intake tracks waiting for a trim change")
             return
