@@ -1,6 +1,6 @@
 """Puts the run's tracks straight into the rekordbox collection and the run's playlist.
 
-The playlist is the one picked or typed on the wishlist row (an existing one is added to, a new
+The playlist is the one picked or typed on the guide's rekordbox playlist page (an existing one is added to, a new
 name is made at the top level), or one named after the day. Tracks you already have go in it too,
 as the rekordbox tracks they already are. Rekordbox must be closed, since it overwrites its
 database on exit: the run asks you to quit it, and if you cancel, tracks wait and go in on a later

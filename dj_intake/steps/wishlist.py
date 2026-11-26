@@ -10,9 +10,13 @@ class Wishlist(Step):
     description = ("Lists the playlist's tracks that are not in the library yet, one per line, ready to search. "
                    "Asks what to do with each one you already have.")
     order = 5
+    question = "Where do the tracks come from?"
+    do_label = "A playlist link or CSV"
+    skip_label = "They are already in my downloads folder"
     settings = [
         Setting("playlist", "Playlist link or CSV", "", kind="file"),
-        Setting("rekordbox", "Rekordbox playlist", "", kind="playlist"),
+        Setting("rekordbox", "Rekordbox playlist", "", kind="playlist",
+                page="Which rekordbox playlist should they go in?"),
     ]
 
     def run(self, ctx: Context, values: dict) -> None:

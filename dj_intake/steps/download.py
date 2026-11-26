@@ -33,6 +33,10 @@ class Download(Step):
     description = ("Finds the wishlist's missing tracks on Soulseek and downloads them. A new name and password "
                    "makes a Soulseek account the first time.")
     order = 7
+    question = "Download the missing tracks from Soulseek?"
+    do_label = "Yes, download them"
+    skip_label = "No, I put the files in the downloads folder myself"
+    needs = "wishlist"
     settings = [
         Setting("username", "Soulseek name", ""),
         Setting("password", "Soulseek password", "", kind="secret"),

@@ -19,6 +19,7 @@ class Tags(Step):
     title = "Fix names and tags"
     description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix)."
     order = 40
+    question = "Fix names and tags?"
     hold_title = "Check these names"
     hold_hint = "Ticked: use the playlist's name. Unticked: keep the name from the file."
     settings = [

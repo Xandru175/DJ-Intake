@@ -1,7 +1,7 @@
 """Genre profiles. Each module holds a Genre subclass with its own analysis values.
 
-The menu asks for the genre of each run; the values are tuned here in code, not in
-the menu. Adding a genre means adding a module here.
+The guide asks for the genre of each run; the values are tuned here in code, not in
+the guide. Adding a genre means adding a module here.
 """
 
 import importlib

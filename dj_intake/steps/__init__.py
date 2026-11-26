@@ -1,7 +1,7 @@
 """Pipeline steps.
 
 Each step is a Step subclass in its own module in this package. Steps are
-discovered automatically, so adding a file here adds a row to the menu.
+discovered automatically, so adding a file here adds a page to the guide.
 """
 
 import importlib
@@ -20,6 +20,12 @@ class Setting:
     kind: str = "text"  # text, file or folder (adds a Browse button), secret (hidden), tick ("1" or "0")
     # or playlist (pick a rekordbox playlist or type a new name)
     per_genre: bool = False  # remembered separately for each genre
+    # the guide page it is asked on: blank is the step's own page, GENRE_PAGE the genre and folders
+    # page, any other text a page of its own with that question, right after the step's page
+    page: str = ""
+
+
+GENRE_PAGE = "genre"
 
 
 @dataclass
@@ -64,10 +70,15 @@ class Step:
     description = ""
     order = 0
     built = True
-    default_on = True  # ticked the first time the menu opens
-    optional = True  # False: always runs, no row in the menu
-    standalone = False  # True: not part of Run; its row has its own button that runs only this step
-    hold_title = ""  # heading for files this step holds, in the decision window
+    default_on = True  # done the first time the guide opens
+    optional = True  # False: always runs, no page in the guide
+    standalone = False  # True: not part of the intake; the guide's first page offers it as a job of its own
+    question = ""  # the guide page's heading, such as "Place hotcues?"; blank uses the title
+    do_label = "Do this"  # the guide's choice that runs the step
+    skip_label = "Skip this"  # the guide's choice that skips it
+    needs = ""  # id of a step that must be on for this one to run; skipping that one hides this page
+    uses: tuple[str, ...] = ()  # standalone: steps whose settings it reads, asked on its way too
+    hold_title = ""  # heading of the guide page for files this step holds, after the run
     hold_hint = "Ticked: keep. Unticked: rejected."  # what ticking means, under the heading
     hold_options: tuple[str, ...] = ()  # set: each held file gets these choices, first is default, not a tick box
     reject_folder = ""  # where held files you do not keep go

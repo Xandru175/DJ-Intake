@@ -1,6 +1,6 @@
 """Hotcues from rules: each rule names an event, how many bars before or after it, a slot and a colour.
 
-Rules are edited in the menu. Events are found by the modules in dj_intake/events.
+Rules are edited on the guide's Place hotcues page. Events are found by the modules in dj_intake/events.
 """
 
 import json
@@ -18,6 +18,7 @@ class Hotcues(Step):
     title = "Hotcues"
     description = "Places hotcues by your rules, such as 16 bars before the drop on A in green."
     order = 70
+    question = "Place hotcues?"
     settings = [Setting("rules", "Hotcues", json.dumps(DEFAULT_RULES), kind="rules")]
 
     def run(self, ctx: Context, values: dict) -> None:

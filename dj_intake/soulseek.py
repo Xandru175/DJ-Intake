@@ -1,7 +1,7 @@
 """Soulseek through slskd, a Soulseek client with no window that the intake drives over a local web API.
 
 Setup.bat puts slskd in tools\\slskd. The intake starts it when a run needs it, signed in with the
-name and password from the menu, and stops it when the window closes. Soulseek creates the
+name and password from the guide, and stops it when the window closes. Soulseek creates the
 account the first time a new name signs in.
 """
 

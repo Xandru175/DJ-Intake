@@ -1,7 +1,7 @@
 """Rekordbox XML: the file rekordbox 6 imports tracks, grids, cues and playlists from.
 
 Every track the intake accepts stays in the XML under a DJ Intake folder, so a missed import
-is never lost. Tracks go in the playlist named on the wishlist row, with the playlist's tracks
+is never lost. Tracks go in the playlist named on the guide's rekordbox playlist page, with the playlist's tracks
 you already have, or in one playlist per day when no name is given. Grids and cues come from the
 beatgrid and hotcue steps through track.tags["grid"] and track.tags["cues"].
 """

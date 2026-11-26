@@ -1,6 +1,6 @@
 """Hotcues by your rules on tracks already in rekordbox, picked by playlist.
 
-Uses the rules from the Hotcues row and the beat grid rekordbox already has (ANLZ0000.DAT), finds
+Uses your Hotcues rules and the beat grid rekordbox already has (ANLZ0000.DAT), finds
 the events in the audio and writes the cues into master.db, where rekordbox 6 keeps hotcues.
 A slot that already holds a hotcue is never overwritten: that cue is skipped and listed.
 Which tracks are in the playlist is never changed. Rekordbox must be closed.
@@ -22,10 +22,12 @@ COLOUR_INDEX = {"Green": 22}  # rekordbox's colour table index, read from cues s
 class RekordboxHotcues(Step):
     id = "rekordbox_hotcues"
     title = "Hotcues on a rekordbox playlist"
-    description = ("Places hotcues by the rules in the Hotcues row on tracks already in rekordbox, using "
-                   "rekordbox's own grids. Never overwrites a hotcue. Runs on its own button. Rekordbox must be closed.")
+    description = ("Places hotcues by your Hotcues rules on tracks already in rekordbox, using "
+                   "rekordbox's own grids. Never overwrites a hotcue. Rekordbox must be closed.")
     order = 95
     standalone = True
+    question = "Which rekordbox playlist gets the hotcues?"
+    uses = ("hotcue",)
     settings = [Setting("playlist", "Playlist", "", kind="playlist")]
 
     def check(self, values: dict) -> str:
@@ -35,7 +37,7 @@ class RekordboxHotcues(Step):
         name = values["playlist"].strip()
         rules = _rules()
         if not rules:
-            ctx.log("No hotcue rules in the Hotcues row.")
+            ctx.log("No hotcue rules: add some on the Place hotcues page.")
             return
         if not rekordbox.closed(ctx.ask):
             ctx.log("Rekordbox stayed open, so nothing was written.")
