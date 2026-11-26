@@ -23,6 +23,8 @@ PORT = 50310  # web API, on this machine only
 API = f"http://127.0.0.1:{PORT}/api/v0"
 START_SECONDS = 30  # how long slskd gets to start
 SIGN_IN_SECONDS = 30  # how long it gets to sign in to Soulseek
+SEARCH_GRACE_SECONDS = 5  # how long past its time a search may run before it is stopped
+SEARCH_STOP_SECONDS = 10  # how long a stopped search gets to end
 CREATE_NO_WINDOW = 0x08000000
 BELOW_NORMAL_PRIORITY = 0x00004000
 
@@ -77,7 +79,15 @@ def search(text: str, seconds: int) -> list[dict]:
     if not started:
         return []
     path = f"/searches/{started['id']}"
-    _wait(lambda: "Completed" in ((_get(path) or {}).get("state") or "Completed"), seconds + 30, "")
+
+    def ended() -> bool:
+        return "Completed" in ((_get(path) or {}).get("state") or "")
+
+    # slskd restarts its timeout with every answer, so a search for a popular artist runs on and on.
+    # Its answers can only be read once it has ended, so it is stopped, never read or deleted mid-flight.
+    if not _wait(ended, seconds + SEARCH_GRACE_SECONDS, ""):
+        _send("PUT", path)
+        _wait(ended, SEARCH_STOP_SECONDS, "")
     responses = _get(path + "/responses") or []
     _send("DELETE", path)
     return responses
@@ -118,13 +128,15 @@ def _send(method: str, path: str, body=None):
     return json.loads(text) if text.strip() else {}
 
 
-def _wait(ready, seconds: float, failure: str) -> None:
+def _wait(ready, seconds: float, failure: str) -> bool:
+    """True once ready. If it never is: an error when failure is given, else False."""
     end = time.time() + seconds
     while time.time() < end:
         if ready():
-            return
+            return True
         if _process and _process.poll() is not None:
             break
         time.sleep(1)
     if failure:
         raise RuntimeError(failure)
+    return False
