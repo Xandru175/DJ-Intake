@@ -2,16 +2,18 @@
 
 import json
 import os
+import shutil
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import audio
+from . import audio, paths
 
 CACHE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "library.jsonl"
 AUDIO = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".alac", ".ogg"}
 SKIP_PREFIX = "_"  # working folders such as _artwork_work
+REPLACED = "Replaced"  # the rejects subfolder for files a new download took the place of
 
 
 def describe(path: Path) -> dict:
@@ -85,6 +87,19 @@ class Library:
                 self._index[value].discard(str(old))
             record["path"] = str(new)
             self.add(record)
+
+    def retire(self, old: Path) -> Path | None:
+        """A file you replaced leaves the music folder for Rejected/Replaced. Nothing is deleted."""
+        record = self.records.pop(str(old), None)
+        if record:
+            self._titles = None
+            for value in {v >> 12 for v in record["fp"] or ()}:
+                self._index[value].discard(str(old))
+        if not old.is_file():
+            return None
+        folder = paths.REJECTED / REPLACED
+        folder.mkdir(parents=True, exist_ok=True)
+        return Path(shutil.move(old, paths.free_name(folder / old.name)))
 
     def find_name(self, artist: str, title: str) -> str | None:
         """Path of a library track with this title by any of these artists, if any."""

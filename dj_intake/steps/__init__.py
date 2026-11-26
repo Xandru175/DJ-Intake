@@ -31,6 +31,9 @@ class Track:
     held: str | None = None  # why it waits for your decision after the run; the file stays where it is
     held_by: str | None = None  # id of the step that held it
     cleared: set = field(default_factory=set)  # ids of steps whose hold you overruled by keeping it
+    same: str | None = None  # the library file this one sounds the same as
+    replaces: str | None = None  # the library file this one takes the place of, in rekordbox too
+    instead: str | None = None  # the library file that goes in the playlist in this one's place
 
     @property
     def skip(self) -> bool:
@@ -45,6 +48,14 @@ class Context:
     genre: object = None  # the Genre chosen for this run, with its analysis values
     music_folders: list[Path] = field(default_factory=list)  # every genre's music folder
     ask: Callable[[str], bool] = lambda text: False  # pauses the run on a Retry or Cancel question; True is Retry
+    # pauses the run on a list of things to decide: (heading, hint, rows, options) gives the option
+    # picked for each row. The first option is the default, and the answer when nobody can be asked.
+    choose: Callable[[str, str, list[str], tuple[str, ...]], list[str]] = (
+        lambda heading, hint, rows, options: [options[0]] * len(rows))
+
+    def existing(self) -> list[str]:
+        """Library files that go in the run's playlist as they are: the tracks you already have."""
+        return list(dict.fromkeys(self.shared.get("owned", []) + [t.instead for t in self.tracks if t.instead]))
 
 
 class Step:
@@ -58,6 +69,7 @@ class Step:
     standalone = False  # True: not part of Run; its row has its own button that runs only this step
     hold_title = ""  # heading for files this step holds, in the decision window
     hold_hint = "Ticked: keep. Unticked: rejected."  # what ticking means, under the heading
+    hold_options: tuple[str, ...] = ()  # set: each held file gets these choices, first is default, not a tick box
     reject_folder = ""  # where held files you do not keep go
 
     def hold(self, track: "Track", reason: str) -> bool:
@@ -67,8 +79,9 @@ class Step:
         track.held, track.held_by = reason, self.id
         return True
 
-    def decided(self, track: "Track", ticked: bool) -> None:
-        """Apply your choice from the decision window. By default ticked keeps, unticked rejects."""
+    def decided(self, track: "Track", ticked) -> None:
+        """Apply your choice from the decision window. By default ticked keeps, unticked rejects.
+        A step with hold_options gets the option picked, not True or False."""
         if ticked:
             track.cleared.add(self.id)
         else:

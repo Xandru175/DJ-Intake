@@ -13,6 +13,19 @@ slskd may use the network, allow it. Tracks go straight into rekordbox, in the p
 if rekordbox is open, the run asks you to quit it first. Settings are remembered in
 `%APPDATA%\DJ-Intake\settings.json`.
 
+## Tracks you already have
+
+A playlist track you already have is never downloaded over yours. The run asks about each one:
+
+- **Use mine** (the default): the rekordbox track you have goes in the playlist as it is.
+- **Replace mine**: the new file becomes a new rekordbox track and takes the old one's place in
+  every playlist and history. The old one leaves the collection with its cues, and its file moves
+  to `Rejected\Replaced`. Nothing is deleted.
+- **Keep both**: the new file is added beside yours, for when the match is a different version.
+
+Tracks matched by name are asked about before anything downloads. A download that sounds the same
+as a track you have under another name is asked about when the run ends.
+
 ## Music sync
 
 `.venv\Scripts\python -m dj_intake.music_sync` makes the SSD a copy of the laptop: `F:\Music`

@@ -263,7 +263,8 @@ class App:
             genre = next(g for g in self.genres if g.id == data["genre"]["id"])
             folders = {Path(v["folder"]) for v in data["file_into_library"].get("by_genre", {}).values()
                        if v.get("folder")}
-            ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders), ask=self._ask)
+            ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders),
+                          ask=self._ask, choose=self._choose)
         try:
             for step in [only] if only else self.steps:
                 if step.order <= after or not step.built:
@@ -284,23 +285,20 @@ class App:
 
     def _decide(self, data: dict, ctx: Context, held: list):
         """Ask which held files to keep, grouped by the check that held them, then finish the run."""
-        window = tk.Toplevel(self.root)
-        window.title("Check these files")
-        window.transient(self.root)
-        window.grab_set()
-        frame = ttk.Frame(window, padding=12)
-        frame.pack(fill="both", expand=True)
+        window, frame = self._question_window("Check these files")
         checks = {s.id: s for s in self.steps}
         keep = {}
         for check_id in dict.fromkeys(t.held_by for t in held):
             group = [t for t in held if t.held_by == check_id]
-            ttk.Label(frame, text=f"{checks[check_id].hold_title} ({len(group)})",
-                      font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
-            ttk.Label(frame, text=checks[check_id].hold_hint, foreground="gray").pack(anchor="w", pady=(0, 2))
-            for track in group:
+            check = checks[check_id]
+            self._heading(frame, f"{check.hold_title} ({len(group)})", check.hold_hint)
+            names = [f"{track.path.name}  ({track.held})" for track in group]
+            if check.hold_options:  # a choice per file, the first one picked
+                keep.update(zip((t.path for t in group), self._option_rows(frame, names, check.hold_options)))
+                continue
+            for track, name in zip(group, names):
                 keep[track.path] = tk.BooleanVar(value=False)
-                ttk.Checkbutton(frame, text=f"{track.path.name}  ({track.held})",
-                                variable=keep[track.path]).pack(anchor="w")
+                ttk.Checkbutton(frame, text=name, variable=keep[track.path]).pack(anchor="w")
 
         def finish():
             for track in held:
@@ -311,6 +309,71 @@ class App:
             ctx.log(f"Decided {len(held)} files")
             collect = next(s for s in self.steps if s.id == "collect")
             threading.Thread(target=self._run_steps, args=(data, ctx, collect.order), daemon=True).start()
+
+        ttk.Button(frame, text="Done", command=finish).pack(anchor="e", pady=(12, 0))
+        window.protocol("WM_DELETE_WINDOW", finish)
+
+    def _question_window(self, title: str):
+        """A window over the menu for things to decide, which scrolls once its rows outgrow the screen."""
+        window = tk.Toplevel(self.root)
+        window.title(title)
+        window.transient(self.root)
+        window.grab_set()
+        canvas = tk.Canvas(window, highlightthickness=0)
+        bar = ttk.Scrollbar(window, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        frame = ttk.Frame(canvas, padding=12)
+        canvas.create_window((0, 0), window=frame, anchor="nw")
+
+        def fit(_):
+            tallest = int(window.winfo_screenheight() * 0.7)
+            canvas.configure(scrollregion=canvas.bbox("all"), width=frame.winfo_reqwidth(),
+                             height=min(frame.winfo_reqheight(), tallest))
+
+        frame.bind("<Configure>", fit)
+        window.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units")
+                    if frame.winfo_reqheight() > canvas.winfo_height() else None)
+        return window, frame
+
+    def _heading(self, frame, title: str, hint: str):
+        ttk.Label(frame, text=title, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(10, 0))
+        ttk.Label(frame, text=hint, foreground="gray", wraplength=760, justify="left").pack(anchor="w", pady=(0, 2))
+
+    def _option_rows(self, frame, rows: list[str], options) -> list[tk.StringVar]:
+        """One line per row with its choices side by side, the first one picked, and a line that sets them all."""
+        grid = ttk.Frame(frame)
+        grid.pack(anchor="w", fill="x")
+        picked = [tk.StringVar(value=options[0]) for _ in rows]
+        if len(rows) > 1:
+            ttk.Label(grid, text="All of them", foreground="gray").grid(row=0, column=0, sticky="w")
+            for column, option in enumerate(options, 1):
+                ttk.Button(grid, text=option, command=lambda o=option: [value.set(o) for value in picked]).grid(
+                    row=0, column=column, padx=4, pady=(0, 4), sticky="w")
+        for line, (text, value) in enumerate(zip(rows, picked), 1):
+            ttk.Label(grid, text=text, wraplength=480, justify="left").grid(row=line, column=0, sticky="w", pady=1)
+            for column, option in enumerate(options, 1):
+                ttk.Radiobutton(grid, text=option, value=option, variable=value).grid(
+                    row=line, column=column, padx=4, sticky="w")
+        return picked
+
+    def _choose(self, heading: str, hint: str, rows: list[str], options) -> list[str]:
+        """Called from the run's thread: shows the rows to decide on the window's thread and waits for the answers."""
+        answered, answer = threading.Event(), {}
+        self.messages.put(("choose", heading, hint, rows, options, answered, answer))
+        answered.wait()
+        return answer["picked"]
+
+    def _show_choices(self, heading: str, hint: str, rows: list[str], options, answered, answer):
+        window, frame = self._question_window("DJ Intake")
+        self._heading(frame, f"{heading} ({len(rows)})", hint)
+        picked = self._option_rows(frame, rows, options)
+
+        def finish():
+            answer["picked"] = [value.get() for value in picked]
+            window.destroy()
+            answered.set()
 
         ttk.Button(frame, text="Done", command=finish).pack(anchor="e", pady=(12, 0))
         window.protocol("WM_DELETE_WINDOW", finish)
@@ -336,6 +399,9 @@ class App:
                 _, text, answered, answer = line
                 answer["retry"] = messagebox.askretrycancel("DJ Intake", text, parent=self.root)
                 answered.set()
+                continue
+            if isinstance(line, tuple) and line[0] == "choose":
+                self._show_choices(*line[1:])
                 continue
             if isinstance(line, tuple):
                 self._decide(*line[1:])

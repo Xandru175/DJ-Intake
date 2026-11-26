@@ -5,7 +5,7 @@ from pathlib import Path
 import mutagen
 
 from . import Context, Setting, Step
-from .. import audio, wanted
+from .. import audio, paths, wanted
 
 JUNK = re.compile(r"^\s*\d{1,3}\s*[-._)]\s*|\s*[\[(](?:www\.|https?:|free\s*download|\d{3}\s*kbps)[^\])]*[\])]", re.I)
 BAD_CHARS = re.compile(r'[<>:"/\\|?*]')  # not allowed in Windows filenames
@@ -63,7 +63,7 @@ class Tags(Step):
             _write_tags(track.path, artist, title, genre)
             new = track.path.with_name(BAD_CHARS.sub("", f"{artist} - {title}") + track.path.suffix.lower())
             if str(new).lower() != str(track.path).lower():
-                new = _free_name(new)
+                new = paths.free_name(new)
                 track.path.rename(new)
                 if library:
                     library.moved(track.path, new)
@@ -126,11 +126,3 @@ def _write_tags(path: Path, artist: str, title: str, genre: str) -> None:
         m.save()
     except Exception:
         pass  # formats without simple tags (some WAV/AIFF) keep the name in the filename only
-
-
-def _free_name(path: Path) -> Path:
-    n, candidate = 2, path
-    while candidate.exists():
-        candidate = path.with_name(f"{path.stem} ({n}){path.suffix}")
-        n += 1
-    return candidate

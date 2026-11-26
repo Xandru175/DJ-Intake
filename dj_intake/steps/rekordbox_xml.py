@@ -44,7 +44,7 @@ class RekordboxXml(Step):
                 entries.append(str(track.path))
             added += 1
         owned = 0
-        for path in ctx.shared.get("owned", []):
+        for path in ctx.existing():
             if path not in state["tracks"] and Path(path).exists():
                 tags = audio.read_tags(Path(path))
                 state["tracks"][path] = {"artist": tags["artist"], "title": tags["title"] or Path(path).stem,

@@ -8,7 +8,8 @@ from .. import paths
 class FileIntoLibrary(Step):
     id = "file_into_library"
     title = "Move into music folder"
-    description = "Accepted files go to the genre's music folder, rejected ones to a folder per reason. Nothing is overwritten."
+    description = ("Accepted files go to the genre's music folder, rejected ones to a folder per reason. "
+                   "Nothing is overwritten or deleted: a file you replace moves to the Replaced folder.")
     order = 80
     settings = [Setting("folder", "Music folder", "", kind="folder", per_genre=True)]
 
@@ -29,7 +30,9 @@ class FileIntoLibrary(Step):
                 continue
             target = rejects / track.rejected if track.rejected else music
             target.mkdir(parents=True, exist_ok=True)
-            dest = _free_name(target / track.path.name)
+            if track.replaces and library and not track.rejected:  # the old file leaves first, so the new one can take its name
+                library.retire(Path(track.replaces))
+            dest = paths.free_name(target / track.path.name)
             shutil.move(track.path, dest)
             if library and not track.rejected:
                 library.moved(track.path, dest)
@@ -49,12 +52,3 @@ def _remove_empty_folders(root: Path) -> None:
             folder.rmdir()  # only succeeds when empty
         except OSError:
             pass
-
-
-def _free_name(path: Path) -> Path:
-    n = 2
-    candidate = path
-    while candidate.exists():
-        candidate = path.with_name(f"{path.stem} ({n}){path.suffix}")
-        n += 1
-    return candidate

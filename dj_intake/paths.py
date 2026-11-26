@@ -23,6 +23,15 @@ def use(folder: Path) -> None:
     XML = ROOT / "DJ-Intake.xml"  # what rekordbox imports
 
 
+def free_name(path: Path) -> Path:
+    """path, or path with (2), (3)... before the extension if that name is taken. Nothing is overwritten."""
+    n, candidate = 2, path
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem} ({n}){path.suffix}")
+        n += 1
+    return candidate
+
+
 def saved() -> Path:
     try:
         return Path(json.loads(SETTINGS.read_text(encoding="utf-8"))["work_folder"])
