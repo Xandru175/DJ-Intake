@@ -102,14 +102,18 @@ class Library:
         return Path(shutil.move(old, paths.free_name(folder / old.name)))
 
     def find_name(self, artist: str, title: str) -> str | None:
-        """Path of a library track with this title by any of these artists, if any."""
+        """Path of a library track with this title, in this version, by any of these artists, if any.
+        A VIP or a remix is never the original: the playlist's version is the one that counts."""
         if self._titles is None:
             self._titles = defaultdict(list)
             for record in self.records.values():
-                self._titles[audio.normalise(record["title"])].append((audio.normalise(record["artist"]), record["path"]))
+                self._titles[audio.normalise(record["title"])].append(
+                    (audio.normalise(record["artist"]), audio.version(record["title"], Path(record["path"]).name),
+                     record["path"]))
         artists = {audio.normalise(a) for a in artist.replace("&", ",").split(",")}
-        for lib_artist, path in self._titles.get(audio.normalise(title), ()):
-            if any(a and a in lib_artist for a in artists):
+        wanted = audio.version(title)
+        for lib_artist, lib_version, path in self._titles.get(audio.normalise(title), ()):
+            if lib_version == wanted and any(a and a in lib_artist for a in artists):
                 return path
         return None
 

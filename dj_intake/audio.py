@@ -64,7 +64,7 @@ def same_recording(a: dict, b: dict) -> float:
     sim, off = similarity(np.asarray(a["fp"], np.uint32), np.asarray(b["fp"], np.uint32))
     if sim < 0.90 or abs(a["duration"] - b["duration"]) > 4 or abs(off) * ITEM_SECONDS > 4:
         return 0.0
-    if a["mix"] and b["mix"] and a["mix"] != b["mix"]:
+    if a["mix"] and b["mix"] and set(a["mix"].split()) != set(b["mix"].split()):  # "vip vip" is "vip"
         return 0.0
     return sim
 
@@ -103,6 +103,20 @@ def mix_tag(title: str, filename: str) -> str:
     words = " ".join(p for pair in parts for p in pair if p and MIX_WORDS.search(p))
     words = re.sub(r"\b(original|mix|version|remaster(ed)?)\b", " ", words.lower())
     return re.sub(r"[^a-z0-9]+", " ", words).strip()
+
+
+def version(title: str, filename: str = "") -> str:
+    """Which version a title names: "vip", "audio remix", "radio edit". Empty for the original, which an
+    extended or remastered copy counts as. Read from brackets, or after a dash the way Spotify writes it
+    ("Cheap Shot - VIP"); a filename only gives its brackets, since its dashes split artist from title."""
+    brackets = re.findall(r"\((.*?)\)|\[(.*?)\]", f"{title} {os.path.splitext(filename)[0]}")
+    parts = [part for pair in brackets for part in pair if part]
+    if " - " in title:
+        parts.append(title.rsplit(" - ", 1)[1])
+    words = " ".join(p for p in parts if MIX_WORDS.search(p)).lower()
+    words = re.sub(r"\b(original|mix|version|remaster(ed)?|extended)\b", " ", words)
+    words = " ".join(dict.fromkeys(re.sub(r"[^a-z0-9]+", " ", words).split()))  # named in tag and filename: once
+    return words if MIX_WORDS.search(words) else ""
 
 
 def normalise(text: str) -> str:
