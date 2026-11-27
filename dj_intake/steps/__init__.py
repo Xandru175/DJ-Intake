@@ -39,6 +39,8 @@ class Track:
     cleared: set = field(default_factory=set)  # ids of steps whose hold you overruled by keeping it
     same: str | None = None  # the library file this one sounds the same as
     replaces: str | None = None  # the library file this one takes the place of, in rekordbox too
+    carry: float | None = None  # set when it replaces a copy of the same recording: the rekordbox track is kept,
+    # with its cues, plays and tags, and its cues move this many seconds to fit the new file
     instead: str | None = None  # the library file that goes in the playlist in this one's place
 
     @property

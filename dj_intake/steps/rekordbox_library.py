@@ -6,9 +6,16 @@ as the rekordbox tracks they already are. Rekordbox must be closed, since it ove
 database on exit: the run asks you to quit it, and if you cancel, tracks wait and go in on a later
 run.
 
-A track you chose to replace is swapped: the new file becomes a new rekordbox track, takes the old
-one's place in every playlist and history it was in, and the old one leaves the collection with
-its cues. Its file moves to the Replaced folder. Nothing is deleted from disk.
+A track you chose to replace with a better copy of the same recording stays the rekordbox track it
+was, now playing the new file: cues, play count, rating, colour, comments, tags, playlists and
+history all stay. Its cues move by the gap between the two files, and rekordbox analyses the new
+file the next time it opens the track.
+
+A track you chose to replace with a different version is swapped: the new file becomes a new
+rekordbox track, takes the old one's place in every playlist and history it was in, and the old
+one leaves the collection with its cues, which would not fit.
+
+Either way the old file moves to the Replaced folder. Nothing is deleted from disk.
 The database is backed up before every write.
 """
 
@@ -39,7 +46,7 @@ class RekordboxLibrary(Step):
             if path not in entries:
                 entries.append(path)
         for track in ctx.tracks:
-            swap = [track.replaces, str(track.path)]
+            swap = [track.replaces, str(track.path), track.carry]
             if track.replaces and not track.skip and swap not in pending["replace"]:
                 pending["replace"].append(swap)
         pending["playlists"] = {name: paths for name, paths in pending["playlists"].items() if paths}
@@ -70,9 +77,21 @@ def _apply(pending: dict, log, database: Path | None = None) -> tuple[int, int, 
     try:
         by_path = {rekordbox.local_path(c.FolderPath, database).as_posix().lower(): c
                    for c in db.get_content().all() if c.FolderPath}
-        for old, new in pending["replace"]:  # first, so the new track is in place before the playlists fill
+        # Replacing comes first, so the new track is in place before the playlists fill.
+        for old, new, *carry in pending["replace"]:  # the same recording: your rekordbox track, on the new file
             path = Path(new)
-            if not path.exists():
+            before = by_path.get(Path(old).as_posix().lower())
+            if (carry and carry[0] is not None and path.exists() and before is not None
+                    and path.as_posix().lower() not in by_path):
+                _repoint(db, before, path, carry[0])
+                del by_path[Path(old).as_posix().lower()]
+                by_path[path.as_posix().lower()] = before
+                replaced.append(old)
+        if replaced:
+            db.commit()  # saved apart: a track added below cannot be saved in one go with a changed older one
+        for old, new, *_ in pending["replace"]:  # a different version: a fresh track in the old one's place
+            path = Path(new)
+            if not path.exists() or old in replaced:
                 continue
             content = by_path.get(path.as_posix().lower())
             if content is None:
@@ -114,6 +133,45 @@ def _apply(pending: dict, log, database: Path | None = None) -> tuple[int, int, 
         db.close()
         db.engine.dispose()
     return added, listed, replaced
+
+
+def _repoint(db, content, path: Path, shift: float) -> None:
+    """The rekordbox track now plays the file at path. Everything set on the track stays. Its cues move by
+    shift seconds, and its analysis is dropped, as on a track just added, so rekordbox analyses the new file."""
+    from pyrekordbox.db6 import tables
+
+    tags = audio.read_tags(path)
+    details = audio.file_details(path)
+    content.FolderPath = path.as_posix()
+    content.FileNameL = path.name
+    content.FileSize = path.stat().st_size
+    content.FileType = getattr(tables.FileType, path.suffix.lstrip(".").upper()).value
+    content.Length = round(tags["duration"])
+    content.BitRate, content.SampleRate, content.BitDepth = details
+    content.AnalysisDataPath = None
+    content.Analysed = None
+    moved = round(shift * 1000)
+
+    def move(cue: dict) -> dict:
+        """A cue's time fields, shifted. Rekordbox keeps each time in milliseconds and in 150ths of a second."""
+        changed = {}
+        for msec, frame in (("InMsec", "InFrame"), ("OutMsec", "OutFrame")):
+            if cue.get(msec) is not None and cue[msec] >= 0:
+                changed[msec] = max(0, cue[msec] + moved)
+                changed[frame] = round(changed[msec] * 150 / 1000)
+        return changed
+
+    for cue in db.query(tables.DjmdCue).filter_by(ContentID=content.ID).all():
+        for field, value in move({"InMsec": cue.InMsec, "OutMsec": cue.OutMsec}).items():
+            setattr(cue, field, value)
+        cue.InPointSeekInfo = cue.OutPointSeekInfo = None  # where the point sat inside the old file
+    for copy in db.query(tables.ContentCue).filter_by(ContentID=content.ID).all():  # rekordbox's own copy of the cues
+        try:
+            cues = json.loads(copy.Cues or "[]")
+        except ValueError:
+            continue
+        copy.Cues = json.dumps([{**cue, **move(cue)} for cue in cues], separators=(",", ":"), ensure_ascii=False)
+    db.flush()
 
 
 def _swap(db, old, new) -> None:

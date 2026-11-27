@@ -30,9 +30,13 @@ on tracks already in rekordbox.
 A playlist track you already have is never downloaded over yours. The run asks about each one:
 
 - **Use mine** (the default): the rekordbox track you have goes in the playlist as it is.
-- **Replace mine**: the new file becomes a new rekordbox track and takes the old one's place in
-  every playlist and history. The old one leaves the collection with its cues, and its file moves
-  to `Rejected\Replaced`. Nothing is deleted.
+- **Replace mine**: the new file takes the old one's place in every playlist and history, and the
+  old file moves to `Rejected\Replaced`. Nothing is deleted.
+  - A better copy of the same recording keeps your rekordbox track: cues, play count, rating,
+    colour, comments and tags all stay. The cues move by the gap between the two files, and
+    rekordbox analyses the new file the next time it opens the track.
+  - A different version becomes a new rekordbox track, and the old one leaves the collection with
+    its cues, which would not fit.
 - **Keep both**: the new file is added beside yours, for when the match is a different version.
 
 Tracks matched by name are asked about before anything downloads. A download that sounds the same

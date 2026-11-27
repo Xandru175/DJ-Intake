@@ -40,6 +40,8 @@ class RekordboxXml(Step):
                 "duration": round(tags["duration"]), "grid": track.tags.get("grid"),
                 "cues": track.tags.get("cues", []), "genre": track.tags.get("genre", ""),
             }
+            if track.carry is not None:  # your own rekordbox track on a better file: its gain stays yours
+                state["tracks"][str(track.path)]["owned"] = True
             if str(track.path) not in entries:
                 entries.append(str(track.path))
             added += 1
