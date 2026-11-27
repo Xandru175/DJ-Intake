@@ -1,6 +1,6 @@
 """Events: things that happen in a track (a drop, a breakdown ending), found by pattern.
 
-Each module holds an Event subclass. Hotcue rules in the menu pick events by name, so
+Each module holds an Event subclass. Hotcue rules in the guide pick events by name, so
 adding a module here adds a choice to the rules list. Events see the track as bars on
 its beatgrid, measured once per track (Bars).
 """

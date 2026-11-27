@@ -28,6 +28,7 @@ class Beatgrid(Step):
     title = "Beatgrid and BPM"
     description = "One fixed tempo inside the genre's BPM range, first downbeat on bar one."
     order = 60
+    question = "Set the beatgrid and BPM?"
     hold_title = "Doesn't fit the genre"
     hold_hint = "Ticked: use the BPM that fits. Unticked: leave the grid to rekordbox."
 

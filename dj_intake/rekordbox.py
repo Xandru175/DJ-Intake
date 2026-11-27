@@ -46,7 +46,7 @@ def playlist_paths(db) -> dict[str, object]:
 
 
 def playlists() -> list[str]:
-    """Playlist paths for the menu, read from a copy of the database."""
+    """Playlist paths for the guide, read from a copy of the database."""
     from pyrekordbox import Rekordbox6Database
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

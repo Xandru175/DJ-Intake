@@ -15,7 +15,7 @@ import soundfile as sf
 
 FPCALC = Path(__file__).resolve().parent.parent / "tools" / "fpcalc.exe"
 BELOW_NORMAL_PRIORITY = 0x00004000
-CREATE_NO_WINDOW = 0x08000000  # the menu has no console, so each tool would open its own window
+CREATE_NO_WINDOW = 0x08000000  # the app has no console, so each tool would open its own window
 ITEM_SECONDS = 0.1238  # length of one Chromaprint item
 
 MIX_WORDS = re.compile(

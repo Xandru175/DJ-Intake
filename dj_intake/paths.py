@@ -1,6 +1,6 @@
 """The intake's working folder and what lives in it. Setup.bat creates it.
 
-It starts in the user's Music folder, which every Windows PC has, and the menu's Downloads folder
+It starts in the user's Music folder, which every Windows PC has, and the guide's Downloads folder
 field moves it.
 """
 

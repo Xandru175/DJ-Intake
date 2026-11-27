@@ -4,14 +4,26 @@ Takes a playlist link, downloads the tracks you do not have from Soulseek, and g
 music folder and rekordbox 6.
 
 Run `Setup.bat` once: it installs everything, including slskd (the Soulseek client the intake
-downloads with), and creates the downloads folder in your Music folder. The menu's Downloads
+downloads with), and creates the downloads folder in your Music folder. The guide's Downloads
 folder field moves it.
 
-Run `DJ-Intake.bat`. Tick the steps you want, set their values, press Run. For downloads, pick any
-Soulseek name and password: a new name makes the account the first time. If Windows asks whether
-slskd may use the network, allow it. Tracks go straight into rekordbox, in the playlist you name:
-if rekordbox is open, the run asks you to quit it first. Settings are remembered in
-`%APPDATA%\DJ-Intake\settings.json`.
+Run `DJ-Intake.bat`. It walks you through one page at a time: what you want to do, where the
+tracks come from, which rekordbox playlist they go in, the genre and folders, downloading, then a
+page for each extra (names and tags, beatgrid, hotcues, music folder, gain), each with Do this or
+Skip this. Ready to go shows every answer on one page, with a Fix button for anything missing,
+then Start. Questions the run has, and files held for your decision, come up as pages of their
+own, one at a time; Done says what landed where.
+
+Back, or a page name in the list on the left, goes back to any page you have passed. Every answer
+is remembered in `%APPDATA%\DJ-Intake\settings.json`, and Same as last time on the first page
+goes straight to Ready to go with them.
+
+For downloads, pick any Soulseek name and password: a new name makes the account the first time.
+If Windows asks whether slskd may use the network, allow it. If rekordbox is open, the run asks you
+to quit it first.
+
+The first page also offers Hotcues on a rekordbox playlist: it places hotcues by your Hotcues rules
+on tracks already in rekordbox.
 
 ## Tracks you already have
 
@@ -38,8 +50,11 @@ from the rekordbox collection leaves both folders too, once you say yes to the l
 ## Adding a step
 
 Add a module to `dj_intake/steps/` with a `Step` subclass: an `id`, a `title`, a `description`,
-an `order` (where it runs in the chain) and any `settings`. It appears in the menu on next launch.
-Steps not built yet live in `dj_intake/steps/planned.py` and show greyed out.
+an `order` (where it runs in the chain) and any `settings`. It gets a page in the guide on next
+launch, headed by its `question`. A setting with a `page` is asked on a page of its own (or on the
+genre page, `GENRE_PAGE`); `needs` hides the page when another step is skipped. A `standalone` step
+is offered as a job of its own on the first page, and `uses` adds the pages of steps whose settings
+it reads. Steps not built yet live in `dj_intake/steps/planned.py` and show as skipped.
 
 ## Playlist links
 
@@ -50,5 +65,5 @@ artist and title columns.
 ## Adding a genre
 
 Add a module to `dj_intake/genres/` with a `Genre` subclass: an `id`, a `name`, an `order` and its
-analysis values (BPM range, bars before the drop). It appears in the menu's genre picker; the
+analysis values (BPM range, bars before the drop). It appears in the guide's genre picker; the
 values are tuned in code only. Steps read the chosen genre from `ctx.genre`.

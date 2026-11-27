@@ -23,6 +23,7 @@ class AdjustTrim(Step):
     title = "Adjust trim"
     description = "Changes rekordbox's auto gain on imported intake tracks, once each. Rekordbox must be closed."
     order = 95
+    question = "Change rekordbox's auto gain on the new tracks?"
     default_on = False
     settings = [
         Setting("amount", "Change by", -3.0, "dB"),
