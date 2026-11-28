@@ -6,10 +6,12 @@ tempo. Its grid lives in the track's analysis files: ANLZ0000.DAT holds one entr
 packed copy (PQT2) whose encoding is not known, so it is cleared to the empty form rekordbox
 itself writes on many tracks, leaving the DAT grid in charge. The BPM column in master.db is set
 to match. Tracks rekordbox has not analysed yet are done on a later run.
+Each track's grid is written once: a grid you fix by hand in rekordbox afterwards stays yours.
 Rekordbox must be closed.
 """
 
 import json
+import os
 from pathlib import Path
 
 from . import Context, Step
@@ -17,6 +19,7 @@ from .. import rekordbox
 from .rekordbox_xml import STATE as XML_STATE
 
 MATCH_MS = 2  # a grid already this close to ours is left alone
+DONE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "grids_written.json"  # tracks whose grid is settled
 
 
 class RekordboxGrids(Step):
@@ -40,17 +43,20 @@ class RekordboxGrids(Step):
         database = rekordbox.db_path()
         db = Rekordbox6Database(path=str(database))
         written = waiting = 0
+        settled = set(_load_done())
         try:
             todo = []
             for content in db.get_content().all():
-                grid = grids.get(rekordbox.local_path(content.FolderPath or "", database).as_posix().lower())
-                if not grid:
+                path = rekordbox.local_path(content.FolderPath or "", database).as_posix().lower()
+                grid = grids.get(path)
+                if not grid or path in settled:
                     continue
                 dat = analysis_file(database, content)
                 if not dat or not dat.exists():
                     waiting += 1
                     continue
                 todo.append((content, grid, dat, dat.with_suffix(".EXT")))
+                settled.add(path)  # from here on the grid is yours to change
             todo = [t for t in todo if not _matches(t[2], t[1])]
             if todo:
                 rekordbox.backup(database)
@@ -63,6 +69,7 @@ class RekordboxGrids(Step):
                 written += 1
             if todo:
                 db.commit()
+            _save_done(settled)
         finally:
             db.close()
             db.engine.dispose()
@@ -70,6 +77,18 @@ class RekordboxGrids(Step):
             ctx.log(f"Grids: {written} written into rekordbox"
                     + (f", {waiting} not analysed by rekordbox yet (open them in rekordbox once, then Run)"
                        if waiting else ""))
+
+
+def _load_done() -> list[str]:
+    try:
+        return json.loads(DONE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _save_done(paths: set[str]) -> None:
+    DONE.parent.mkdir(parents=True, exist_ok=True)
+    DONE.write_text(json.dumps(sorted(paths), ensure_ascii=False), encoding="utf-8")
 
 
 def analysis_file(database: Path, content) -> Path | None:
