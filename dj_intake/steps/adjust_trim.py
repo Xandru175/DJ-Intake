@@ -1,4 +1,4 @@
-"""Lower rekordbox's auto gain on intake tracks, once each.
+"""Lower rekordbox's auto gain on intake tracks, once each, tracks you already had in the playlist included.
 
 Rekordbox 6 keeps each track's auto gain in master.db (djmdMixerParam), written
 when it analyses the track. This step runs after you have imported the XML and
@@ -36,8 +36,8 @@ class AdjustTrim(Step):
         database = rekordbox.db_path()
         amount = float(values["amount"])
         done = _load(DONE, [])
-        wanted = {Path(p).as_posix() for p, track in _load(XML_STATE, {"tracks": {}})["tracks"].items()
-                  if not track.get("owned")} - set(done)  # a track you already had keeps its gain
+        # every track the intake has put in a playlist, tracks you already had included
+        wanted = {Path(p).as_posix() for p in _load(XML_STATE, {"tracks": {}})["tracks"]} - set(done)
         if not wanted:
             ctx.log("No imported intake tracks waiting for a trim change")
             return
