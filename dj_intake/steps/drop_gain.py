@@ -1,9 +1,12 @@
-"""Drop-matched gain on tracks already in rekordbox: a playlist, or the whole collection.
+"""Drop-matched gain on tracks in rekordbox: the intake's own tracks, or as a job of its own on a
+playlist or the whole collection.
 
 Sets each track's rekordbox gain (master.db, djmdMixerParam) so its drop plays at your by-ear level,
 by the rule in dj_intake/loudness.py. A gain you set by hand is never changed: one changed after
 rekordbox analysed the track, unless this app wrote it and it is still what the app wrote.
-Tracks rekordbox has not analysed have no gain yet and are skipped. Rekordbox must be closed.
+Tracks rekordbox has not analysed have no gain yet and are skipped: the intake step runs after you
+have imported the XML, so it picks up tracks from earlier runs. Rekordbox must be closed.
+The database is backed up before every write.
 """
 
 import json
@@ -13,12 +16,13 @@ from pathlib import Path
 
 from . import Context, Setting, Step
 from .rekordbox_hotcues import _grid
+from .rekordbox_xml import STATE as XML_STATE
 from .. import loudness, rekordbox
 
 APP = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake"
 WRITTEN = APP / "gain_written.json"  # {rekordbox track id: gain this app last wrote}
 UNDO = APP / "gain_before_drop_gain.json"  # the gains the last run replaced
-TRIMMED = APP / "trim_adjusted.json"  # tracks whose gain the Adjust trim step changed: not set by hand
+TRIMMED = APP / "trim_adjusted.json"  # tracks whose gain the old flat trim step changed: not set by hand
 HAND_SECONDS = 60  # a gain changed this long after rekordbox analysed the track was changed by hand
 SAME_DB = 0.05
 CUE_A = 1  # rekordbox's Kind for hotcue A
@@ -40,32 +44,63 @@ class DropGain(Step):
         return "" if values.get("whole") == "1" or values.get("playlist", "").strip() else "Pick a playlist."
 
     def run(self, ctx: Context, values: dict) -> None:
-        if not rekordbox.closed(ctx.ask):
-            ctx.log("Rekordbox stayed open, so nothing was written.")
-            return
-        from pyrekordbox import Rekordbox6Database  # slow import, only when needed
-
-        database = rekordbox.db_path()
-        db = Rekordbox6Database(path=str(database))
-        try:
+        def pick(db, database):
             if values.get("whole") == "1":
-                contents, name = db.get_content().all(), "the collection"
-            else:
-                name = values["playlist"].strip()
-                playlist = rekordbox.playlist_paths(db).get(name)
-                if playlist is None:
-                    ctx.log(f"No rekordbox playlist called {name}.")
-                    return
-                contents = [s.Content for s in db.get_playlist_songs(PlaylistID=playlist.ID).all()]
-            planned, counts = plan(contents, database, ctx.log)
-            if planned:
-                rekordbox.backup(database)
-                write(planned)
-                db.commit()
-        finally:
-            db.close()
-            db.engine.dispose()
-        ctx.log(f"Gain on {name}: " + ", ".join(f"{n} {what}" for what, n in counts.items() if n))
+                return db.get_content().all(), "the collection"
+            name = values["playlist"].strip()
+            playlist = rekordbox.playlist_paths(db).get(name)
+            if playlist is None:
+                ctx.log(f"No rekordbox playlist called {name}.")
+                return [], name
+            return [s.Content for s in db.get_playlist_songs(PlaylistID=playlist.ID).all()], name
+
+        apply(ctx, pick)
+
+
+class IntakeGain(Step):
+    id = "intake_gain"
+    title = "Drop-matched gain"
+    description = ("Sets rekordbox's gain on intake tracks so each drop plays at your level, once rekordbox "
+                   "has imported and analysed them. Never changes a gain you set by hand. Rekordbox must be closed.")
+    order = 95
+    question = "Set drop-matched gain on the new tracks?"
+
+    def run(self, ctx: Context, values: dict) -> None:
+        def pick(db, database):
+            # every track the intake has put in a playlist, tracks you already had included
+            wanted = {Path(p).as_posix() for p in _load(XML_STATE, {"tracks": {}})["tracks"]}
+            contents = [c for c in db.get_content().all()
+                        if rekordbox.local_path(c.FolderPath or "", database).as_posix() in wanted]
+            if len(contents) < len(wanted):
+                ctx.log(f"Gain: {len(wanted) - len(contents)} intake tracks are not imported into rekordbox yet. "
+                        "They get their gain on the next run.")
+            return contents, "intake tracks"
+
+        apply(ctx, pick)
+
+
+def apply(ctx: Context, pick) -> None:
+    """Plans and writes the gain for the tracks pick(db, database) returns, with their name for the log."""
+    if not rekordbox.closed(ctx.ask):
+        ctx.log("Rekordbox stayed open, so no gain was set. It is set on the next run.")
+        return
+    from pyrekordbox import Rekordbox6Database  # slow import, only when needed
+
+    database = rekordbox.db_path()
+    db = Rekordbox6Database(path=str(database))
+    try:
+        contents, name = pick(db, database)
+        if not contents:
+            return
+        planned, counts = plan(contents, database, ctx.log)
+        if planned:
+            rekordbox.backup(database)
+            write(planned)
+            db.commit()
+    finally:
+        db.close()
+        db.engine.dispose()
+    ctx.log(f"Gain on {name}: " + ", ".join(f"{n} {what}" for what, n in counts.items() if n))
 
 
 def plan(contents, database: Path, log) -> tuple[list[tuple[object, float]], dict[str, int]]:
