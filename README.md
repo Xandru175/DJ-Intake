@@ -23,7 +23,8 @@ If Windows asks whether slskd may use the network, allow it. If rekordbox is ope
 to quit it first.
 
 The first page also offers Hotcues on a rekordbox playlist: it places hotcues by your Hotcues rules
-on tracks already in rekordbox.
+on tracks already in rekordbox. And Drop-matched gain: it sets rekordbox's gain on the whole
+collection, or one playlist, so every drop plays at the same level, leaving any gain you set by hand.
 
 ## Tracks you already have
 
