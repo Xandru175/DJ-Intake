@@ -22,7 +22,7 @@ from pathlib import Path
 
 from . import VERSION, paths
 
-KEY = ""  # the PostHog project key: public by design, it can only send reports, never read them
+KEY = "phc_v5AvRsYArwpMbe3GdrECMgraWVJMoZ2HeHE6yhxiGG47"  # the PostHog project key: public by design, it can only send reports, never read them
 HOST = "https://eu.i.posthog.com"
 FOLDER = paths.SETTINGS.parent
 INSTALL = FOLDER / "install.json"
