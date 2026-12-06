@@ -18,6 +18,8 @@ ANY_GENRE_BPM = (100, 200)  # where to look for the BPM that does fit, when the 
 REFINE_WINDOW_SECONDS = 0.05  # the beat model works in 20 ms steps; search this far either side, in 1 ms steps
 BUSIEST_BARS = 0.5  # share of bars, by drum-hit energy, the millisecond pass listens to
 ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
+TEMPO_STEPS = (1, 0.5, 0.1, 0.01)  # BPM steps tried plainest first: whole, half, tenth, hundredth
+PLAIN_TEMPO_SHARE = 0.97  # a plainer tempo wins if beats line up with it at least this well, against the best
 GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
 # an MP3 gets more on top, since rekordbox starts it at another point than our decoder: audio.rekordbox_lead
 
@@ -83,9 +85,18 @@ def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float
     """
     if len(beats) < 16:
         raise ValueError("too few beats found")
-    candidates = np.arange(np.floor(bpm_min), np.ceil(bpm_max) + 1)
-    strength = [abs(_coherence(beats, 60 / bpm)) for bpm in candidates]
+    whole = np.arange(np.floor(bpm_min), np.ceil(bpm_max) + 1)
+    near = whole[int(np.argmax([abs(_coherence(beats, 60 / bpm)) for bpm in whole]))]
+    # then every 0.01 BPM within one of it: some tracks sit at 178.5, and a 179 grid slides off them
+    candidates = np.round(np.arange(near - 1, near + 1.001, 0.01), 2)
+    strength = np.array([abs(_coherence(beats, 60 / bpm)) for bpm in candidates])
     best = int(np.argmax(strength))
+    for step in TEMPO_STEPS:  # the plainest tempo that fits about as well wins, so noise can't pick 178.51
+        plain = np.flatnonzero(np.isclose(candidates / step, np.round(candidates / step)))
+        top = plain[int(np.argmax(strength[plain]))]
+        if strength[top] >= PLAIN_TEMPO_SHARE * strength[best]:
+            best = top
+            break
     bpm = float(candidates[best])
     period = 60 / bpm
 
