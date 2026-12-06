@@ -20,6 +20,7 @@ BUSIEST_BARS = 0.5  # share of bars, by drum-hit energy, the millisecond pass li
 ONSET_HOP_SECONDS = 0.001  # resolution of the drum-hit curve
 TEMPO_STEPS = (1, 0.5, 0.1, 0.01)  # BPM steps tried plainest first: whole, half, tenth, hundredth
 PLAIN_TEMPO_SHARE = 0.97  # a plainer tempo wins if beats line up with it at least this well, against the best
+START_SNAP_SECONDS = 0.010  # a first downbeat this close before a whole bar moves to 0, the nudge you'd do by hand
 GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against the drum hit; tuned on your library
 # an MP3 gets more on top, since rekordbox starts it at another point than our decoder: audio.rekordbox_lead
 
@@ -73,7 +74,10 @@ def grid_for(path: Path, beats: np.ndarray, downbeats: np.ndarray, bpm_min: floa
     grid = refine(path, fit(beats, downbeats, bpm_min, bpm_max))
     offset = GRID_OFFSET_SECONDS + audio.rekordbox_lead(path)
     bar = 4 * 60 / grid["bpm"]
-    return {**grid, "start": round((grid["start"] + offset) % bar, 3)}
+    start = (grid["start"] + offset) % bar
+    if bar - start <= START_SNAP_SECONDS:  # the track opens on a downbeat a hair before 0, which would wrap
+        start = 0.0  # to the end of the bar and leave three lead-in beats: start the grid on a bar instead
+    return {**grid, "start": round(start, 3)}
 
 
 def fit(beats: np.ndarray, downbeats: np.ndarray, bpm_min: float, bpm_max: float) -> dict:
