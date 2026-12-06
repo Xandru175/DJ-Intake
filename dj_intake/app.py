@@ -8,6 +8,8 @@ page per question the run asks, and Done. Every answer is remembered for next ti
 
 import json
 import queue
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -17,7 +19,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
-from . import genres, paths, rekordbox
+from . import genres, paths, rekordbox, telemetry, update
 from .steps import GENRE_PAGE, Context, discover
 
 SETTINGS_FILE = paths.SETTINGS
@@ -68,6 +70,11 @@ class App:
         self.ctx: Context | None = None
         self.all_tracks: list = []
         self.stopped = ""
+        self.newer: dict | None = None  # a newer release on GitHub, offered in the stage list
+        self.run_report: dict = {}
+        telemetry.catch_crashes(root)
+        telemetry.opened()
+        self._measure_drops()
         self._make_values()
 
         root.title("DJ Intake")
@@ -79,7 +86,36 @@ class App:
         self.reached: set[tuple[str, str]] = set()
         self._show(self.pages[0])
         threading.Thread(target=self._load_playlists, daemon=True).start()
+        threading.Thread(target=lambda: self.messages.put(("newer", update.newest())), daemon=True).start()
         root.after(100, self._drain)
+
+    def _measure_drops(self):
+        """Drop data in its own low-priority process, so the window never waits on it."""
+        python = Path(sys.executable)
+        quiet = python.with_name("pythonw.exe")
+        try:
+            subprocess.Popen([str(quiet if quiet.exists() else python), "-m", "dj_intake.drop_data"],
+                             cwd=telemetry.APP_FOLDER, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS
+                             | subprocess.CREATE_NO_WINDOW, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+
+    def _update(self):
+        newer = self.newer
+        if not messagebox.askyesno("DJ Intake", f"Update to version {newer['version']}?\n\n{newer['notes']}\n\n"
+                                   "The app closes, a window installs anything new, and the app opens again. "
+                                   "Your settings are kept.", parent=self.root):
+            return
+
+        def work():
+            try:
+                update.install(newer["url"])
+                self.messages.put(("updated", ""))
+            except Exception as error:
+                telemetry.exception(error, where="update")
+                self.messages.put(("updated", str(error)))
+
+        threading.Thread(target=work, daemon=True).start()
 
     # ----- remembered values: one per setting, kept while you move between pages
 
@@ -266,6 +302,10 @@ class App:
             else:
                 label = ttk.Label(self.stage_list, text=f"  {page.title}", foreground=GRAY)
             label.pack(anchor="w", pady=1)
+        if self.newer and self.at.group == "setup":  # never mid-run
+            ttk.Separator(self.stage_list).pack(fill="x", pady=(16, 8))
+            ttk.Label(self.stage_list, text=f"Version {self.newer['version']} is out").pack(anchor="w")
+            ttk.Button(self.stage_list, text="Update", command=self._update).pack(anchor="w", pady=(4, 0))
 
     # ----- the pages before the run
 
@@ -527,6 +567,9 @@ class App:
         self.log_box.delete("1.0", "end")
         self.log_box.configure(state="disabled")
         self.ctx, self.all_tracks, self.stopped = None, [], ""
+        skipped = [s.id for s in self.steps if self._intake() and s.optional and not s.standalone and not self._on(s)]
+        self.run_report = {"job": data["mode"], "genre": data["genre"]["id"], "skipped": skipped,
+                           "step_seconds": {}, "started": time.monotonic()}
         self.running = Page("Working", self._running_page, group="run", next_text="",
                             hint="Each step shows in the log below as it runs. Questions come up here.")
         self.pages = [p for p in self.pages if p.group == "setup"] + [self.running]
@@ -547,7 +590,8 @@ class App:
                        if v.get("folder")}
             ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders),
                           ask=self._ask, choose=self._choose)
-        stopped = ""
+        stopped, step = "", None
+        timings = self.run_report["step_seconds"]
         try:
             for step in [only] if only else self.steps:
                 if step.order <= after or not step.built:
@@ -556,7 +600,9 @@ class App:
                                  or step.needs and not data[step.needs].get("enabled")):
                     continue
                 ctx.log(f"--- {step.title}")
+                began = time.monotonic()
                 step.run(ctx, data[step.id])
+                timings[step.id] = round(timings.get(step.id, 0) + time.monotonic() - began, 1)
             if after < 0:
                 self.all_tracks = list(ctx.tracks)
             held = [t for t in ctx.tracks if t.held]
@@ -568,6 +614,8 @@ class App:
         except Exception as error:  # surface any step failure, keep the window alive
             stopped = str(error)
             ctx.log(f"Stopped: {error}")
+            self.run_report["stopped_in"] = step.id if step else ""
+            telemetry.exception(error, where="run", step=step.id if step else "", job=self.run_report["job"])
         self.messages.put(("finished", ctx, stopped))
 
     def _ask(self, text: str) -> bool:
@@ -651,10 +699,23 @@ class App:
 
     def _finished(self, ctx: Context, stopped: str):
         self.ctx, self.stopped = ctx, stopped
+        self._send_run_report(ctx, stopped)
         done = Page("Done", self._done_page, group="done", heading="Stopped" if stopped else "Done",
                     hint="The log below has every detail.", next_text="Start again", on_next=self._again)
         self.pages.append(done)
         self._show(done)
+
+    def _send_run_report(self, ctx: Context, stopped: str):
+        report = dict(self.run_report)
+        report["seconds"] = round(time.monotonic() - report.pop("started"), 1)
+        report["stopped"] = bool(stopped)
+        if self._intake() and ctx is not None:
+            tracks = self.all_tracks or ctx.tracks
+            kept = [t for t in tracks if not t.rejected and not t.held]
+            report.update(tracks=len(tracks), new_tracks=len(kept), tracks_you_had=len(ctx.existing()),
+                          replaced=sum(1 for t in kept if t.replaces),
+                          set_aside=dict(Counter(t.rejected for t in tracks if t.rejected)))
+        telemetry.send("run_finished", report)
 
     def _done_page(self, frame):
         ctx = self.ctx
@@ -707,6 +768,14 @@ class App:
                 self._decide(*rest)
             elif kind == "finished":
                 self._finished(*rest)
+            elif kind == "newer":
+                self.newer = rest[0]
+                self._draw_stages()
+            elif kind == "updated":
+                if rest[0]:
+                    messagebox.showerror("DJ Intake", f"The update didn't install: {rest[0]}", parent=self.root)
+                else:
+                    self._close()
         self.root.after(100, self._drain)
 
 

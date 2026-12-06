@@ -3,6 +3,16 @@
 Takes a playlist link, downloads the tracks you do not have from Soulseek, and gets them into the
 music folder and rekordbox 6.
 
+## Getting it
+
+1. Install Python 3.12 from python.org, ticking "Add python.exe to PATH".
+2. Download the newest `DJ-Intake-<version>.zip` from the releases page and unzip it anywhere.
+3. Run `Setup.bat` in that folder.
+
+When a new version is out, the list on the left of the app offers it with an Update button.
+
+## Using it
+
 Run `Setup.bat` once: it installs everything, including slskd (the Soulseek client the intake
 downloads with), and creates the downloads folder in your Music folder. The guide's Downloads
 folder field moves it.
@@ -72,3 +82,20 @@ artist and title columns.
 Add a module to `dj_intake/genres/` with a `Genre` subclass: an `id`, a `name`, an `order` and its
 analysis values (BPM range, bars before the drop). It appears in the guide's genre picker; the
 values are tuned in code only. Steps read the chosen genre from `ctx.genre`.
+
+## Usage reports
+
+DJ Intake sends anonymous usage reports to PostHog so it can be improved: a random ID made for this
+install, the app version, the Windows version, which steps ran and how long they took, how many
+tracks came in or were set aside, crash details, and drop-finder measurements of tracks whose
+hotcues you set by hand (tempo, where the cues sit in bars, and what the music does at each
+4-bar boundary). PostHog reads a rough location from your internet address.
+
+It never sends track names, artists, playlists, your Soulseek name or password, or file paths.
+`dj_intake/telemetry.py` and `dj_intake/drop_data.py` are the whole of it.
+
+## Releasing
+
+`.venv\Scripts\python -m dj_intake.release 1.1.0 "What changed"` sets the version, commits, tags,
+pushes, and makes the GitHub release with the zip. Every copy offers it the next time it opens, and
+the release page counts the downloads.
