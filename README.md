@@ -55,10 +55,11 @@ as a track you have under another name is asked about when the run ends.
 
 ## Music sync
 
-`.venv\Scripts\python -m dj_intake.music_sync` makes the SSD a copy of the laptop: `F:\Music`
-follows `Music\Library`, and rekordbox's database is copied to the SSD. A scheduled task runs it
-every Monday. Nothing comes back from the SSD except on the first run, which fills the laptop. A
-file the laptop no longer has moves to `F:\Music Removed`; nothing is deleted. A track you remove
+`.venv\Scripts\python -m dj_intake.music_sync` makes the SSD a copy of the laptop: the SSD's
+`Music` follows `Music\Library`, and rekordbox's database is copied to the SSD's `PIONEER\Master`.
+The SSD is found on whatever drive letter it gets, by those two folders at its root. A scheduled
+task runs it every Monday. Nothing comes back from the SSD except on the first run, which fills the
+laptop. A file the laptop no longer has moves to `Music Removed` on the SSD; nothing is deleted. A track you remove
 from the rekordbox collection leaves both folders too, once you say yes to the list the run shows.
 `--dry-run` shows what it would do. The module's header has the rules.
 

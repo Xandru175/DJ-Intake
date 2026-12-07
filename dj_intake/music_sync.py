@@ -42,9 +42,9 @@ from typing import NamedTuple
 from . import audio, rekordbox
 
 LAPTOP_MUSIC = Path.home() / "Music" / "Library"
-SSD_MUSIC = Path("F:/Music")
+SSD_MUSIC_FOLDER = "Music"  # at the SSD's root, whatever letter Windows gives it
 SAMPLER = Path.home() / "Music" / "rekordbox" / "Sampler"  # rekordbox's own sounds, in the collection from install
-SSD_DATABASE = Path("F:/PIONEER/Master")  # where rekordbox kept its database before it moved to the laptop
+SSD_DATABASE_FOLDER = Path("PIONEER/Master")  # where rekordbox kept its database before it moved to the laptop
 STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "music_sync.json"  # what the last run saw
 OPTIONS = Path(os.environ.get("APPDATA", Path.home())) / "Pioneer" / "rekordboxAgent" / "storage" / "options.json"
 MAX_REMOVED_SHARE = 0.1  # removing more of the SSD's music, or of the collection, than this is flagged
@@ -107,6 +107,27 @@ def remove(root: Path, rel: str) -> None:
     shutil.move(root / rel, target)
 
 
+class Ssd(NamedTuple):
+    music: Path
+    database: Path
+
+
+def find_ssd() -> Ssd | None:
+    """The SSD on whatever letter Windows gave it this time: the drive, other than the laptop's, with
+    both the music folder and rekordbox's old database folder at its root."""
+    laptop = LAPTOP_MUSIC.drive.upper()
+    for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+        root = Path(f"{letter}:/")
+        if f"{letter}:" == laptop:
+            continue
+        try:
+            if (root / SSD_MUSIC_FOLDER).is_dir() and (root / SSD_DATABASE_FOLDER).is_dir():
+                return Ssd(root / SSD_MUSIC_FOLDER, root / SSD_DATABASE_FOLDER)
+        except OSError:  # an empty card reader or a drive that will not answer
+            continue
+    return None
+
+
 def load_state() -> dict:
     try:
         return json.loads(STATE.read_text(encoding="utf-8-sig"))  # a hand edit in Windows adds a BOM
@@ -129,7 +150,7 @@ def laptop_copy(folder_path: str, laptop: Path) -> Path | None:
     """The laptop's copy of a collection track still on the SSD's music folder, whatever letter the
     SSD had when the track was added; None for a track anywhere else."""
     path = folder_path.replace("\\", "/")
-    tail = SSD_MUSIC.as_posix()[2:] + "/"  # "/Music/"
+    tail = f"/{SSD_MUSIC_FOLDER}/"
     if len(path) > 2 and path[1] == ":" and path[0].upper() != laptop.drive[0].upper() \
             and path[2:].lower().startswith(tail.lower()):
         return laptop / path[2 + len(tail):]
@@ -321,40 +342,40 @@ def repoint(database: Path, laptop: Path, dry_run: bool) -> None:
                  if database_only else "."))
 
 
-def copy_database(database: Path, share: Path, dry_run: bool) -> None:
+def copy_database(database: Path, share: Path, target: Path, dry_run: bool) -> None:
     if dry_run:
-        print(f"Would copy the database to {SSD_DATABASE}.")
+        print(f"Would copy the database to {target}.")
         return
-    SSD_DATABASE.mkdir(parents=True, exist_ok=True)
-    latest = SSD_DATABASE / "master.db"
+    target.mkdir(parents=True, exist_ok=True)
+    latest = target / "master.db"
     stamp = time.strftime("%Y%m%d-%H%M%S")
     for part in rekordbox.SIDE_FILES:  # an old -wal left beside the new database would be read into it
         old = Path(str(latest) + part)
         if old.exists():
-            os.replace(old, SSD_DATABASE / f"master-{stamp}.db{part}")
+            os.replace(old, target / f"master-{stamp}.db{part}")
     rekordbox.copy_database(database, latest)
-    for old in sorted(SSD_DATABASE.glob("master-*.db"))[:-KEEP_DATABASE_COPIES]:
+    for old in sorted(target.glob("master-*.db"))[:-KEEP_DATABASE_COPIES]:
         for part in rekordbox.SIDE_FILES:
             Path(str(old) + part).unlink(missing_ok=True)
-    result = subprocess.run(["robocopy", str(share), str(SSD_DATABASE / "share"), "/E", "/R:1", "/W:1",
+    result = subprocess.run(["robocopy", str(share), str(target / "share"), "/E", "/R:1", "/W:1",
                              "/NFL", "/NDL", "/NJH", "/NJS", "/NP"],
                             capture_output=True, text=True, creationflags=audio.CREATE_NO_WINDOW)
     if result.returncode >= 8:  # robocopy's codes below 8 all mean the copy went through
         raise Stop(f"The analysis files did not copy to the SSD:\n{result.stdout}", 4)
-    print(f"Copied the database and its analysis files to {SSD_DATABASE}.")
+    print(f"Copied the database and its analysis files to {target}.")
 
 
-def sync_database(laptop: Path, args: list[str], dry_run: bool) -> None:
+def sync_database(laptop: Path, ssd: Ssd, args: list[str], dry_run: bool) -> None:
     try:
         database, share = live_database()
     except (OSError, ValueError, KeyError, TypeError):
         raise Stop(f"Rekordbox's settings ({OPTIONS}) do not say where its database is, "
                    "so the database waits. Open and close rekordbox once, then run again.", 4)
-    if database.drive.upper() == SSD_MUSIC.drive.upper():
+    if database.drive.upper() == ssd.music.drive.upper():
         print(f"Rekordbox's database is still on the SSD ({database}), so it was left alone. "
               "Move it to the laptop in rekordbox's preferences, then run again.")
         return
-    latest = SSD_DATABASE / "master.db"
+    latest = ssd.database / "master.db"
     if latest.is_file() and "--allow-smaller-database" not in args:
         ours, theirs = len(track_paths(database)), len(track_paths(latest))
         if ours < (1 - MAX_REMOVED_SHARE) * theirs:
@@ -365,13 +386,16 @@ def sync_database(laptop: Path, args: list[str], dry_run: bool) -> None:
         raise Stop("Music is synced, but rekordbox is open, so the database waits. "
                    "Quit rekordbox and run again.", 4)
     repoint(database, laptop, dry_run)
-    copy_database(database, share, dry_run)
+    copy_database(database, share, ssd.database, dry_run)
 
 
 def sync(args: list[str]) -> None:
     dry_run = "--dry-run" in args
-    if not SSD_MUSIC.is_dir():
-        raise Stop(f"The SSD's music folder {SSD_MUSIC} is not there. Plug the SSD in and run again.", 2)
+    ssd = find_ssd()
+    if ssd is None:
+        raise Stop(f"No drive has the SSD's {SSD_MUSIC_FOLDER} and {SSD_DATABASE_FOLDER} folders at its root. "
+                   "Plug the SSD in and run again.", 2)
+    print(f"The SSD is {ssd.music.drive}")
     state = load_state()
     tracks = collection(LAPTOP_MUSIC)
     if tracks is None:
@@ -386,11 +410,11 @@ def sync(args: list[str]) -> None:
                 print(f"  {count} in {folder}")
     keys = tracks.keys if tracks else None
     dropped = drop_tracks(LAPTOP_MUSIC, state.get("collection"), keys, args, dry_run)
-    sync_music(LAPTOP_MUSIC, SSD_MUSIC, state, dropped, dry_run, "--allow-removals" in args)
+    sync_music(LAPTOP_MUSIC, ssd.music, state, dropped, dry_run, "--allow-removals" in args)
     if keys is not None and not dry_run:
         state["collection"] = sorted(keys)
         save_state(state)
-    sync_database(LAPTOP_MUSIC, args, dry_run)
+    sync_database(LAPTOP_MUSIC, ssd, args, dry_run)
 
 
 def main(args: list[str]) -> int:
