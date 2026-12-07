@@ -22,7 +22,10 @@ copy is not copied (--allow-smaller-database once checked): rekordbox can end up
 Every run lists the collection tracks whose file is not in the laptop's music folder: missing from
 it, or kept outside it, where the SSD never gets a copy.
 
-Exit codes: 0 done, 2 SSD not plugged in, 3 stopped before removing a lot (rerun with
+The SSD is found on whatever letter Windows gives it: the one drive, not the laptop's, with "Music"
+and "PIONEER\\Master" at its root.
+
+Exit codes: 0 done, 2 SSD not plugged in (or more than one drive looks like it), 3 stopped before removing a lot (rerun with
 --allow-removals or --allow-smaller-database once checked), 4 music synced but rekordbox was open,
 so the database waits, 5 tracks left the collection (rerun with --remove-dropped or --keep-dropped).
 """
@@ -112,20 +115,21 @@ class Ssd(NamedTuple):
     database: Path
 
 
-def find_ssd() -> Ssd | None:
-    """The SSD on whatever letter Windows gave it this time: the drive, other than the laptop's, with
-    both the music folder and rekordbox's old database folder at its root."""
+def find_ssds() -> list[Ssd]:
+    """Every drive, other than the laptop's, with both the music folder and rekordbox's old database
+    folder at its root: the SSD, on whatever letter Windows gave it this time."""
     laptop = LAPTOP_MUSIC.drive.upper()
-    for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+    found = []
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
         root = Path(f"{letter}:/")
         if f"{letter}:" == laptop:
             continue
         try:
             if (root / SSD_MUSIC_FOLDER).is_dir() and (root / SSD_DATABASE_FOLDER).is_dir():
-                return Ssd(root / SSD_MUSIC_FOLDER, root / SSD_DATABASE_FOLDER)
+                found.append(Ssd(root / SSD_MUSIC_FOLDER, root / SSD_DATABASE_FOLDER))
         except OSError:  # an empty card reader or a drive that will not answer
             continue
-    return None
+    return found
 
 
 def load_state() -> dict:
@@ -391,10 +395,14 @@ def sync_database(laptop: Path, ssd: Ssd, args: list[str], dry_run: bool) -> Non
 
 def sync(args: list[str]) -> None:
     dry_run = "--dry-run" in args
-    ssd = find_ssd()
-    if ssd is None:
+    ssds = find_ssds()
+    if not ssds:
         raise Stop(f"No drive has the SSD's {SSD_MUSIC_FOLDER} and {SSD_DATABASE_FOLDER} folders at its root. "
                    "Plug the SSD in and run again.", 2)
+    if len(ssds) > 1:
+        raise Stop(f"More than one drive looks like the SSD ({', '.join(s.music.drive for s in ssds)}), "
+                   "so nothing was synced. Unplug the others and run again.", 2)
+    ssd = ssds[0]
     print(f"The SSD is {ssd.music.drive}")
     state = load_state()
     tracks = collection(LAPTOP_MUSIC)
