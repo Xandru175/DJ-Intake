@@ -117,9 +117,11 @@ def _matches(dat: Path, grid: dict) -> bool:
     tag = AnlzFile.parse_file(dat).get_tag("PQTZ")
     if not tag.count:
         return False
-    period = 60_000 / grid["bpm"]
-    first = grid["start"] * 1000 % period
-    return (abs(tag.content.entries[0].time - first) <= MATCH_MS
+    # bar one, not just the beat: rekordbox's own grid often has every beat right and bar one a beat off
+    bar = 4 * 60_000 / grid["bpm"]
+    theirs = next((e.time for e in tag.content.entries if e.beat == 1), None)
+    off = None if theirs is None else (theirs - grid["start"] * 1000) % bar
+    return (off is not None and min(off, bar - off) <= MATCH_MS
             and tag.content.entries[0].tempo == round(grid["bpm"] * 100))
 
 
