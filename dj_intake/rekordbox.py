@@ -1,15 +1,13 @@
 """Reading the rekordbox 6 library, and the safety around writing it. Writes live in the steps that need them."""
 
-import os
 import shutil
-import subprocess
 import tempfile
 import time
 from pathlib import Path
 
-from . import audio
+from . import system
 
-BACKUPS = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "backups"
+BACKUPS = system.DATA / "backups"
 KEEP_BACKUPS = 10
 SIDE_FILES = ("", "-wal", "-shm")  # the database and the files sqlite keeps beside it
 
@@ -23,11 +21,13 @@ def db_path() -> Path:
 
 def local_path(folder_path: str, database: Path) -> Path:
     """A rekordbox file path on this machine. A library kept on an external drive stores the drive
-    letter it had when the tracks were added (D:/Music/...), so a missing file is looked for on the
-    database's own drive instead."""
+    it had when the tracks were added (D:/Music/... or /Volumes/SSD/Music/...), so a missing file is
+    looked for on the database's own drive instead."""
     path = Path(folder_path)
-    if not path.exists() and path.drive and database.drive and path.drive.upper() != database.drive.upper():
-        moved = Path(database.drive + str(path)[len(path.drive):])
+    drive, rest = system.split_volume(path)
+    home = system.split_volume(database)[0]
+    if not path.exists() and drive and home and drive.upper() != home.upper():
+        moved = Path(home + rest)
         if moved.exists():
             return moved
     return path
@@ -79,9 +79,7 @@ def collection_files() -> list[Path]:
 
 def running() -> bool:
     """Rekordbox overwrites its database on exit, so it must be closed while the intake writes it."""
-    result = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rekordbox.exe", "/NH"],
-                            capture_output=True, text=True, creationflags=audio.CREATE_NO_WINDOW)
-    return "rekordbox.exe" in result.stdout.lower()
+    return system.running("rekordbox")
 
 
 def closed(ask) -> bool:

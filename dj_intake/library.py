@@ -8,9 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import audio, paths
+from . import audio, paths, system
 
-CACHE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "library.jsonl"
+CACHE = system.DATA / "library.jsonl"
 AUDIO = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".alac", ".ogg"}
 SKIP_PREFIX = "_"  # working folders such as _artwork_work
 REPLACED = "Replaced"  # the rejects subfolder for files a new download took the place of

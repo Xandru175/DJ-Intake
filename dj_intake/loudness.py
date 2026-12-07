@@ -10,10 +10,11 @@ than the loudest part is a build-up, not a drop (A landed early), so the loudest
 """
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
+
+from . import system
 
 TARGET = 61.34
 FIRST_DROP_GAP = 1.5  # dB the first drop must be under the loudest 16 bars to set the gain
@@ -22,7 +23,7 @@ BARS = 16
 CUE_BARS_BEFORE_DROP = 16  # hotcue A sits this many bars before the first drop
 BASS_HZ = 150
 FRAME = 0.1  # seconds per analysis frame
-CACHE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "loudness.json"
+CACHE = system.DATA / "loudness.json"
 
 
 def measure(path: Path, bpm: float, cue_a: float | None) -> dict:

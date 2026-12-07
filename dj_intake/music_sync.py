@@ -22,8 +22,8 @@ copy is not copied (--allow-smaller-database once checked): rekordbox can end up
 Every run lists the collection tracks whose file is not in the laptop's music folder: missing from
 it, or kept outside it, where the SSD never gets a copy.
 
-The SSD is found on whatever letter Windows gives it: the one drive, not the laptop's, with "Music"
-and "PIONEER\\Master" at its root.
+The SSD is found wherever it is mounted (any drive letter on Windows, /Volumes on macOS): the one
+drive, not the laptop's, with "Music" and "PIONEER/Master" at its root.
 
 Exit codes: 0 done, 2 SSD not plugged in (or more than one drive looks like it), 3 stopped before removing a lot (rerun with
 --allow-removals or --allow-smaller-database once checked), 4 music synced but rekordbox was open,
@@ -42,14 +42,14 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
-from . import audio, rekordbox
+from . import rekordbox, system
 
 LAPTOP_MUSIC = Path.home() / "Music" / "Library"
-SSD_MUSIC_FOLDER = "Music"  # at the SSD's root, whatever letter Windows gives it
+SSD_MUSIC_FOLDER = "Music"  # at the SSD's root, wherever it is mounted
 SAMPLER = Path.home() / "Music" / "rekordbox" / "Sampler"  # rekordbox's own sounds, in the collection from install
 SSD_DATABASE_FOLDER = Path("PIONEER/Master")  # where rekordbox kept its database before it moved to the laptop
-STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "music_sync.json"  # what the last run saw
-OPTIONS = Path(os.environ.get("APPDATA", Path.home())) / "Pioneer" / "rekordboxAgent" / "storage" / "options.json"
+STATE = system.DATA / "music_sync.json"  # what the last run saw
+OPTIONS = system.PIONEER / "rekordboxAgent" / "storage" / "options.json"
 MAX_REMOVED_SHARE = 0.1  # removing more of the SSD's music, or of the collection, than this is flagged
 KEEP_DATABASE_COPIES = 4  # earlier databases kept on the SSD beside the latest
 SAME_TIME = 2.0  # seconds: FAT drives store modified times to the nearest two seconds
@@ -117,13 +117,9 @@ class Ssd(NamedTuple):
 
 def find_ssds() -> list[Ssd]:
     """Every drive, other than the laptop's, with both the music folder and rekordbox's old database
-    folder at its root: the SSD, on whatever letter Windows gave it this time."""
-    laptop = LAPTOP_MUSIC.drive.upper()
+    folder at its root: the SSD, wherever it was mounted this time."""
     found = []
-    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
-        root = Path(f"{letter}:/")
-        if f"{letter}:" == laptop:
-            continue
+    for root in system.drives():
         try:
             if (root / SSD_MUSIC_FOLDER).is_dir() and (root / SSD_DATABASE_FOLDER).is_dir():
                 found.append(Ssd(root / SSD_MUSIC_FOLDER, root / SSD_DATABASE_FOLDER))
@@ -151,13 +147,12 @@ def live_database() -> tuple[Path, Path]:
 
 
 def laptop_copy(folder_path: str, laptop: Path) -> Path | None:
-    """The laptop's copy of a collection track still on the SSD's music folder, whatever letter the
-    SSD had when the track was added; None for a track anywhere else."""
-    path = folder_path.replace("\\", "/")
+    """The laptop's copy of a collection track still on the SSD's music folder, wherever the SSD was
+    mounted when the track was added; None for a track anywhere else."""
+    drive, rest = system.split_volume(folder_path)
     tail = f"/{SSD_MUSIC_FOLDER}/"
-    if len(path) > 2 and path[1] == ":" and path[0].upper() != laptop.drive[0].upper() \
-            and path[2:].lower().startswith(tail.lower()):
-        return laptop / path[2 + len(tail):]
+    if drive and drive.upper() != system.split_volume(laptop)[0].upper() and rest.lower().startswith(tail.lower()):
+        return laptop / rest[len(tail):]
     return None
 
 
@@ -361,10 +356,14 @@ def copy_database(database: Path, share: Path, target: Path, dry_run: bool) -> N
     for old in sorted(target.glob("master-*.db"))[:-KEEP_DATABASE_COPIES]:
         for part in rekordbox.SIDE_FILES:
             Path(str(old) + part).unlink(missing_ok=True)
-    result = subprocess.run(["robocopy", str(share), str(target / "share"), "/E", "/R:1", "/W:1",
-                             "/NFL", "/NDL", "/NJH", "/NJS", "/NP"],
-                            capture_output=True, text=True, creationflags=audio.CREATE_NO_WINDOW)
-    if result.returncode >= 8:  # robocopy's codes below 8 all mean the copy went through
+    if system.MAC:  # only files that changed, like robocopy
+        command = ["rsync", "-rt", f"{share}/", str(target / "share")]
+    else:
+        command = ["robocopy", str(share), str(target / "share"), "/E", "/R:1", "/W:1",
+                   "/NFL", "/NDL", "/NJH", "/NJS", "/NP"]
+    result = subprocess.run(command, capture_output=True, text=True, **system.quiet(False))
+    failed = result.returncode != 0 if system.MAC else result.returncode >= 8  # robocopy's below 8 all mean done
+    if failed:
         raise Stop(f"The analysis files did not copy to the SSD:\n{result.stdout}", 4)
     print(f"Copied the database and its analysis files to {target}.")
 
@@ -375,7 +374,7 @@ def sync_database(laptop: Path, ssd: Ssd, args: list[str], dry_run: bool) -> Non
     except (OSError, ValueError, KeyError, TypeError):
         raise Stop(f"Rekordbox's settings ({OPTIONS}) do not say where its database is, "
                    "so the database waits. Open and close rekordbox once, then run again.", 4)
-    if database.drive.upper() == ssd.music.drive.upper():
+    if system.split_volume(database)[0].upper() == system.split_volume(ssd.music)[0].upper():
         print(f"Rekordbox's database is still on the SSD ({database}), so it was left alone. "
               "Move it to the laptop in rekordbox's preferences, then run again.")
         return
@@ -400,10 +399,10 @@ def sync(args: list[str]) -> None:
         raise Stop(f"No drive has the SSD's {SSD_MUSIC_FOLDER} and {SSD_DATABASE_FOLDER} folders at its root. "
                    "Plug the SSD in and run again.", 2)
     if len(ssds) > 1:
-        raise Stop(f"More than one drive looks like the SSD ({', '.join(s.music.drive for s in ssds)}), "
+        raise Stop(f"More than one drive looks like the SSD ({', '.join(str(s.music.parent) for s in ssds)}), "
                    "so nothing was synced. Unplug the others and run again.", 2)
     ssd = ssds[0]
-    print(f"The SSD is {ssd.music.drive}")
+    print(f"The SSD is {ssd.music.parent}")
     state = load_state()
     tracks = collection(LAPTOP_MUSIC)
     if tracks is None:

@@ -5,9 +5,13 @@ music folder and rekordbox 6.
 
 ## Getting it
 
-1. Install Python 3.12 from python.org, ticking "Add python.exe to PATH".
+1. Install Python 3.12 from python.org, ticking "Add python.exe to PATH" on Windows.
 2. Download the newest `DJ-Intake-<version>.zip` from the releases page and unzip it anywhere.
-3. Run `Setup.bat` in that folder.
+3. Run `Setup.bat` in that folder (on a Mac, `Setup.command`).
+
+On a Mac, use `.command` wherever this page says `.bat`. The first time, macOS blocks
+`Setup.command` because it was downloaded: right-click it, choose Open, then Open again. Setup
+clears that block for everything else in the folder.
 
 When a new version is out, the list on the left of the app offers it with an Update button.
 

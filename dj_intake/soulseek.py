@@ -15,18 +15,16 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import paths
+from . import paths, system
 
-EXE = Path(__file__).resolve().parent.parent / "tools" / "slskd" / "slskd.exe"
-APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "slskd"
+EXE = Path(__file__).resolve().parent.parent / "tools" / "slskd" / f"slskd{system.EXE}"
+APP_DIR = system.DATA / "slskd"
 PORT = 50310  # web API, on this machine only
 API = f"http://127.0.0.1:{PORT}/api/v0"
 START_SECONDS = 30  # how long slskd gets to start
 SIGN_IN_SECONDS = 30  # how long it gets to sign in to Soulseek
 SEARCH_GRACE_SECONDS = 5  # how long past its time a search may run before it is stopped
 SEARCH_STOP_SECONDS = 10  # how long a stopped search gets to end
-CREATE_NO_WINDOW = 0x08000000
-BELOW_NORMAL_PRIORITY = 0x00004000
 
 _process: subprocess.Popen | None = None
 _signed_in_as: tuple | None = None
@@ -41,7 +39,7 @@ def start(username: str, password: str) -> None:
         return
     stop()
     if not EXE.exists():
-        raise RuntimeError("Soulseek is not installed. Run Setup.bat again.")
+        raise RuntimeError(f"Soulseek is not installed. Run {system.SETUP} again.")
     for folder in (APP_DIR, paths.COMPLETE, paths.INCOMPLETE):
         folder.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "APP_DIR": str(APP_DIR), "SLSKD_SLSK_USERNAME": username, "SLSKD_SLSK_PASSWORD": password,
@@ -50,7 +48,7 @@ def start(username: str, password: str) -> None:
            "SLSKD_NO_HTTPS": "true", "SLSKD_NO_AUTH": "true"}
     log = open(APP_DIR / "slskd.log", "w", encoding="utf-8")
     _process = subprocess.Popen([str(EXE)], env=env, stdout=log, stderr=subprocess.STDOUT,
-                                creationflags=CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY)
+                                **system.quiet())
     _signed_in_as = signed_in_as
     _wait(lambda: _get("/server") is not None, START_SECONDS, "Soulseek did not start. Details in " + str(log.name))
     _wait(lambda: (_get("/server") or {}).get("isLoggedIn"), SIGN_IN_SECONDS,

@@ -20,14 +20,13 @@ The database is backed up before every write.
 """
 
 import json
-import os
 import time
 from pathlib import Path
 
 from . import Context, Step
-from .. import audio, library, rekordbox
+from .. import audio, library, rekordbox, system
 
-PENDING = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "rekordbox_pending.json"
+PENDING = system.DATA / "rekordbox_pending.json"
 EMPTY = {"playlists": {}, "replace": []}
 
 

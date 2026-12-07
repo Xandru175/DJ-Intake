@@ -17,9 +17,9 @@ from pathlib import Path
 from . import Context, Setting, Step
 from .rekordbox_hotcues import _grid
 from .rekordbox_xml import STATE as XML_STATE
-from .. import loudness, rekordbox
+from .. import loudness, rekordbox, system
 
-APP = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake"
+APP = system.DATA
 WRITTEN = APP / "gain_written.json"  # {rekordbox track id: gain this app last wrote}
 UNDO = APP / "gain_before_drop_gain.json"  # the gains the last run replaced
 TRIMMED = APP / "trim_adjusted.json"  # tracks whose gain the old flat trim step changed: not set by hand

@@ -9,7 +9,6 @@ page per question the run asks, and Done. Every answer is remembered for next ti
 import json
 import queue
 import subprocess
-import sys
 import threading
 import time
 import tkinter as tk
@@ -19,7 +18,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
-from . import genres, paths, rekordbox, telemetry, update
+from . import genres, paths, rekordbox, system, telemetry, update
 from .steps import GENRE_PAGE, Context, discover
 
 SETTINGS_FILE = paths.SETTINGS
@@ -91,12 +90,10 @@ class App:
 
     def _measure_drops(self):
         """Drop data in its own low-priority process, so the window never waits on it."""
-        python = Path(sys.executable)
-        quiet = python.with_name("pythonw.exe")
         try:
-            subprocess.Popen([str(quiet if quiet.exists() else python), "-m", "dj_intake.drop_data"],
-                             cwd=telemetry.APP_FOLDER, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS
-                             | subprocess.CREATE_NO_WINDOW, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen([str(system.windowless_python()), "-m", "dj_intake.drop_data"],
+                             cwd=telemetry.APP_FOLDER, **system.quiet(),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             pass
 
@@ -199,7 +196,7 @@ class App:
 
         head = ttk.Frame(right, padding=(14, 14, 14, 4))
         head.pack(side="top", fill="x")
-        self.heading = ttk.Label(head, font=("Segoe UI", 14, "bold"), wraplength=WRAP, justify="left")
+        self.heading = ttk.Label(head, font=(system.FONT, 14, "bold"), wraplength=WRAP, justify="left")
         self.heading.pack(anchor="w")
         self.hint = ttk.Label(head, foreground=GRAY, wraplength=WRAP, justify="left")
         self.hint.pack(anchor="w", pady=(2, 0))
@@ -227,7 +224,7 @@ class App:
         def wheel(event):
             if self.root.winfo_containing(event.x_root, event.y_root) is not self.log_box:
                 if inner.winfo_reqheight() > canvas.winfo_height():
-                    canvas.yview_scroll(int(-event.delta / 120), "units")
+                    canvas.yview_scroll(system.wheel_steps(event.delta), "units")
 
         self.root.bind_all("<MouseWheel>", wheel)
         return inner
@@ -290,12 +287,12 @@ class App:
     def _draw_stages(self):
         for child in self.stage_list.winfo_children():
             child.destroy()
-        ttk.Label(self.stage_list, text="DJ Intake", font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
+        ttk.Label(self.stage_list, text="DJ Intake", font=(system.FONT, 11, "bold")).pack(anchor="w", pady=(0, 8))
         for page in self.pages:
             if not page.shown():
                 continue
             if page is self.at:
-                label = ttk.Label(self.stage_list, text=f"> {page.title}", font=("Segoe UI", 9, "bold"))
+                label = ttk.Label(self.stage_list, text=f"> {page.title}", font=(system.FONT, 9, "bold"))
             elif self._can_go(page):
                 label = ttk.Label(self.stage_list, text=f"  {page.title}", foreground=LINK, cursor="hand2")
                 label.bind("<Button-1>", lambda _, p=page: self._show(p))
@@ -507,7 +504,7 @@ class App:
     def _ready_page(self, frame):
         problems = self._all_problems()
         if problems:
-            ttk.Label(frame, text="Fix these first", foreground=RED, font=("Segoe UI", 10, "bold")).pack(anchor="w")
+            ttk.Label(frame, text="Fix these first", foreground=RED, font=(system.FONT, 10, "bold")).pack(anchor="w")
             for step, problem in problems:
                 line = ttk.Frame(frame)
                 line.pack(anchor="w", fill="x", pady=1)

@@ -2,7 +2,7 @@ import time
 from pathlib import Path
 
 from . import Context, Step, Track
-from .. import paths
+from .. import paths, system
 
 AUDIO = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".alac", ".ogg"}
 SETTLE_SECONDS = 5  # skip files changed this recently, in case one is still being moved in
@@ -18,7 +18,7 @@ class Collect(Step):
     def run(self, ctx: Context, values: dict) -> None:
         folder = paths.COMPLETE
         if not folder.is_dir():
-            ctx.log(f"Downloads folder not found: {folder}. Run Setup.bat to create it.")
+            ctx.log(f"Downloads folder not found: {folder}. Run {system.SETUP} to create it.")
             return
         settle = SETTLE_SECONDS
         now = time.time()

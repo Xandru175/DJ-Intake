@@ -11,15 +11,14 @@ Rekordbox must be closed.
 """
 
 import json
-import os
 from pathlib import Path
 
 from . import Context, Step
-from .. import rekordbox
+from .. import rekordbox, system
 from .rekordbox_xml import STATE as XML_STATE
 
 MATCH_MS = 2  # a grid already this close to ours is left alone
-DONE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "grids_written.json"  # tracks whose grid is settled
+DONE = system.DATA / "grids_written.json"  # tracks whose grid is settled
 
 
 class RekordboxGrids(Step):

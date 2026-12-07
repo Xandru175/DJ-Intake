@@ -13,9 +13,9 @@ import mutagen
 import numpy as np
 import soundfile as sf
 
-FPCALC = Path(__file__).resolve().parent.parent / "tools" / "fpcalc.exe"
-BELOW_NORMAL_PRIORITY = 0x00004000
-CREATE_NO_WINDOW = 0x08000000  # the app has no console, so each tool would open its own window
+from . import system
+
+FPCALC = Path(__file__).resolve().parent.parent / "tools" / f"fpcalc{system.EXE}"
 ITEM_SECONDS = 0.1238  # length of one Chromaprint item
 MP3_OFFSET_SECONDS = 0.024  # MP3: rekordbox and our decoder start an MP3 at different points; tuned on your library
 MP3_UNKNOWN_MODE_OFFSET_SECONDS = 0.0  # MP3 whose bitrate mode can't be read (first frames laid out differently), instead
@@ -36,7 +36,7 @@ _POPCOUNT = np.array([bin(x).count("1") for x in range(1 << 16)], dtype=np.uint8
 def fingerprint(path: Path, seconds: int = 180) -> tuple[list[int], float] | None:
     result = subprocess.run(
         [str(FPCALC), "-raw", "-length", str(seconds), str(path)],
-        capture_output=True, text=True, timeout=120, creationflags=BELOW_NORMAL_PRIORITY | CREATE_NO_WINDOW,
+        capture_output=True, text=True, timeout=120, **system.quiet(),
     )
     fp, duration = None, 0.0
     for line in result.stdout.splitlines():

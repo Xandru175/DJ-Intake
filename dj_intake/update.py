@@ -2,7 +2,7 @@
 
 The app asks GitHub for the newest release when it opens. If it is newer than VERSION, the stage list
 offers it. Updating downloads the release zip, swaps the dj_intake folder and the files beside it for
-the new ones (settings live in %APPDATA% and are kept), runs Setup.bat for any new packages, and opens
+the new ones (settings live in the app data folder and are kept), runs setup for any new packages, and opens
 the app again. .venv and tools are never touched.
 """
 
@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import VERSION
+from . import VERSION, system
 
 REPO = "Xandru175/DJ-Intake"
 APP_FOLDER = Path(__file__).resolve().parent.parent
@@ -47,7 +47,7 @@ def newest() -> dict | None:
 
 
 def install(url: str) -> None:
-    """Swap this copy for the release at url, then run Setup.bat and reopen the app in a new window.
+    """Swap this copy for the release at url, then run setup and reopen the app.
 
     The caller closes the app straight after. Raises if the download or the swap fails; a failed swap
     puts the old files back.
@@ -67,8 +67,16 @@ def install(url: str) -> None:
         if not (new / "dj_intake").is_dir():
             raise RuntimeError("The release zip has no dj_intake folder.")
         _swap(new)
-    subprocess.Popen(["cmd", "/c", "Setup.bat && DJ-Intake.bat"], cwd=APP_FOLDER,
-                     creationflags=subprocess.CREATE_NEW_CONSOLE)
+    if system.MAC:  # unzipping drops the scripts' run permission; setup's output goes to a log
+        for script in APP_FOLDER.glob("*.command"):
+            script.chmod(0o755)
+        system.DATA.mkdir(parents=True, exist_ok=True)
+        log = open(system.DATA / "update.log", "w", encoding="utf-8")
+        subprocess.Popen(["bash", "-c", "bash Setup.command && bash DJ-Intake.command"], cwd=APP_FOLDER,
+                         stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    else:
+        subprocess.Popen(["cmd", "/c", "Setup.bat && DJ-Intake.bat"], cwd=APP_FOLDER,
+                         creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
 def _swap(new: Path) -> None:

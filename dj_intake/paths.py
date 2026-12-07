@@ -1,14 +1,15 @@
-"""The intake's working folder and what lives in it. Setup.bat creates it.
+"""The intake's working folder and what lives in it. Setup creates it.
 
-It starts in the user's Music folder, which every Windows PC has, and the guide's Downloads folder
+It starts in the user's Music folder, which every Windows PC and Mac has, and the guide's Downloads folder
 field moves it.
 """
 
 import json
-import os
 from pathlib import Path
 
-SETTINGS = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "settings.json"
+from . import system
+
+SETTINGS = system.DATA / "settings.json"
 DEFAULT = Path.home() / "Music" / "DJ Intake"
 
 

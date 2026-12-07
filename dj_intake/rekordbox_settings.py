@@ -1,22 +1,21 @@
-"""Rekordbox preferences the intake relies on. Run by Setup.bat.
+"""Rekordbox preferences the intake relies on. Run by setup.
 
 Only the named lines in rekordbox's settings file change; everything else is left as it is.
 Rekordbox must be closed, or it writes its old values back on exit.
 """
 
-import os
 import re
 from pathlib import Path
 
-from . import rekordbox
+from . import rekordbox, system
 
-SETTINGS = Path(os.environ.get("APPDATA", Path.home())) / "Pioneer" / "rekordbox6" / "rekordbox3.settings"
+SETTINGS = system.PIONEER / "rekordbox6" / "rekordbox3.settings"
 WANTED = {"enableKeyAnalysis": "1"}  # key detection on, so analysed tracks get a key
 
 
 def apply(path: Path = SETTINGS) -> str:
     if not path.exists():
-        return "Rekordbox 6 settings not found: open rekordbox once, close it and run Setup.bat again."
+        return f"Rekordbox 6 settings not found: open rekordbox once, close it and run {system.SETUP} again."
     text = path.read_bytes().decode("utf-8")
     newline = "\r\n" if "\r\n" in text else "\n"
     for name, value in WANTED.items():
@@ -30,6 +29,6 @@ def apply(path: Path = SETTINGS) -> str:
 
 if __name__ == "__main__":
     if rekordbox.running():
-        print("Rekordbox is open: close it and run Setup.bat again to switch on its key detection.")
+        print(f"Rekordbox is open: close it and run {system.SETUP} again to switch on its key detection.")
     else:
         print(apply())

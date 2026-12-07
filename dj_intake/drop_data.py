@@ -12,13 +12,12 @@ only if its hand-set cues change. One copy runs at a time.
 
 import hashlib
 import json
-import msvcrt
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
-from . import rekordbox, telemetry
+from . import rekordbox, system, telemetry
 from .events import Bars
 from .events.drop import WEIGHTS, features
 from .steps.rekordbox_hotcues import KINDS, _grid
@@ -34,9 +33,7 @@ def main() -> None:
     telemetry.WAITING = telemetry.FOLDER / "reports-waiting-drop-data.jsonl"  # the app's process keeps its own
     telemetry.FOLDER.mkdir(parents=True, exist_ok=True)
     lock = open(LOCK, "a")
-    try:
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-    except OSError:  # another copy is already measuring
+    if not system.lock(lock):  # another copy is already measuring
         return
     try:
         measure()

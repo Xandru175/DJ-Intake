@@ -1,10 +1,10 @@
 """Every track from every playlist the wishlist has read, kept as the trusted names for tagging."""
 
 import json
-import os
-from pathlib import Path
 
-FILE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "wanted.json"
+from . import system
+
+FILE = system.DATA / "wanted.json"
 
 
 def load() -> list[tuple[str, str]]:

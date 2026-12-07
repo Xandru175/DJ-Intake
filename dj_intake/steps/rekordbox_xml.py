@@ -7,16 +7,15 @@ beatgrid and hotcue steps through track.tags["grid"] and track.tags["cues"].
 """
 
 import json
-import os
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from . import Context, Step
-from .. import audio, paths
+from .. import audio, paths, system
 
-STATE = Path(os.environ.get("APPDATA", Path.home())) / "DJ-Intake" / "rekordbox_tracks.json"
+STATE = system.DATA / "rekordbox_tracks.json"
 
 
 class RekordboxXml(Step):
