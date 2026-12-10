@@ -105,13 +105,20 @@ def _dj_name(best, title, have_mix) -> tuple[str, str]:
     want_artist, want_title = best
     base = SPOTIFY_MIX.sub("", want_title)
     mix = SPOTIFY_MIX.search(want_title)
-    file_mix = re.findall(r"\(([^)]*)\)|\[([^\]]*)\]", title)
-    file_mix = next((a or b for a, b in file_mix if audio.MIX_WORDS.search(a or b)), None)
+    if _bracket_mix(want_title):  # "Title (X Bootleg)" names its version already: the download was matched to it
+        return want_artist, want_title
+    file_mix = _bracket_mix(title)
     if have_mix and file_mix:  # the file says which mix it really is
         return want_artist, f"{base} ({file_mix})"
     if mix:
         return want_artist, f"{base} ({mix.group(1)})"
     return want_artist, want_title
+
+
+def _bracket_mix(title: str) -> str | None:
+    """The version a title names in brackets, such as "Pirapus Bootleg" in "Smack Talk (Pirapus Bootleg)"."""
+    found = re.findall(r"\(([^)]*)\)|\[([^\]]*)\]", title)
+    return next((a or b for a, b in found if audio.MIX_WORDS.search(a or b)), None)
 
 
 def _write_tags(path: Path, artist: str, title: str, genre: str) -> None:
