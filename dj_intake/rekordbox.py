@@ -60,8 +60,9 @@ def playlists() -> list[str]:
             db.engine.dispose()
 
 
-def collection_files() -> list[Path]:
-    """Every file in the rekordbox collection that still exists, read from a copy of the database."""
+def collection() -> dict[Path, tuple[str, str]]:
+    """Every file in the rekordbox collection that still exists, with the artist and title rekordbox shows.
+    Those names are often the only ones a file has: a WAV carries no tags."""
     from pyrekordbox import Rekordbox6Database
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -70,11 +71,12 @@ def collection_files() -> list[Path]:
         copy_database(database, copy)  # never read the live file while rekordbox may be writing it
         db = Rekordbox6Database(path=str(copy))
         try:
-            files = [local_path(c.FolderPath, database) for c in db.get_content().all() if c.FolderPath]
+            files = {local_path(c.FolderPath, database): (c.ArtistName or "", c.Title or "")
+                     for c in db.get_content().all() if c.FolderPath}
         finally:
             db.close()
             db.engine.dispose()  # release the file so the copy can be deleted
-    return [f for f in files if f.is_file()]
+    return {f: names for f, names in files.items() if f.is_file()}
 
 
 def running() -> bool:

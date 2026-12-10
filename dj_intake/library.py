@@ -32,9 +32,10 @@ def describe(path: Path) -> dict:
 class Library:
     """Everything already in your collection: the rekordbox collection plus the music folders."""
 
-    def __init__(self, folders: list[Path], files: list[Path]):
+    def __init__(self, folders: list[Path], files: list[Path], names: dict[str, tuple[str, str]] | None = None):
         self.folders = folders
         self.extra_files = files
+        self.names = names or {}  # path: (artist, title) as rekordbox shows it, often set by hand
         self.records: dict[str, dict] = {}
         self._index: dict[int, set[str]] = defaultdict(set)
         self._titles: dict[str, list] | None = None  # by normalised title, built on first lookup
@@ -107,9 +108,12 @@ class Library:
         if self._titles is None:
             self._titles = defaultdict(list)
             for record in self.records.values():
-                self._titles[audio.normalise(record["title"])].append(
-                    (audio.normalise(record["artist"]), audio.version(record["title"], Path(record["path"]).name),
-                     record["path"]))
+                named = {(record["artist"], record["title"]), self.names.get(record["path"], ("", ""))}
+                for lib_artist, lib_title in named:
+                    if lib_title:
+                        self._titles[audio.normalise(lib_title)].append(
+                            (audio.normalise(lib_artist), audio.version(lib_title, Path(record["path"]).name),
+                             record["path"]))
         artists = {audio.normalise(a) for a in artist.replace("&", ",").split(",")}
         wanted = audio.version(title)
         for lib_artist, lib_version, path in self._titles.get(audio.normalise(title), ()):
@@ -152,11 +156,11 @@ def shared(ctx) -> Library:
         from . import rekordbox
 
         try:
-            files = rekordbox.collection_files()
+            files = rekordbox.collection()
         except Exception as error:  # no rekordbox installed: the music folders alone still work
             ctx.log(f"Could not read the rekordbox collection ({error}), checking the music folders only")
-            files = []
-        library = Library(ctx.music_folders, files)
+            files = {}
+        library = Library(ctx.music_folders, list(files), {str(path): names for path, names in files.items()})
         library.refresh(ctx.log)
         ctx.shared["library"] = library
     return ctx.shared["library"]
