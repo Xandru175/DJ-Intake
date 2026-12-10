@@ -8,13 +8,16 @@ Which tracks are in the playlist is never changed. Rekordbox must be closed.
 
 import json
 import uuid
+from pathlib import Path
 
 from . import Context, Setting, Step
 from .hotcues import DEFAULT_RULES, SLOTS, place
 from .rekordbox_grids import analysis_file
-from .. import events, paths, rekordbox
+from .rekordbox_xml import STATE as XML_STATE
+from .. import events, paths, rekordbox, system
 
 KINDS = [1, 2, 3, 5, 6, 7, 8, 9]  # rekordbox's Kind for hotcues A to H (4 was once a loop)
+DONE = system.DATA / "cues_written.json"  # intake tracks whose hotcues are settled in rekordbox
 FRAMES_PER_SECOND = 150  # rekordbox's InFrame unit
 COLOUR_INDEX = {"Green": 22}  # rekordbox's colour table index, read from cues set in rekordbox itself
 
@@ -63,6 +66,71 @@ class RekordboxHotcues(Step):
             db.close()
             db.engine.dispose()
         report(ctx.log, name, planned, skipped)
+
+
+class IntakeHotcues(Step):
+    """The intake's own hotcues, onto its tracks in rekordbox. The hotcue step works them out on the
+    intake's grid, and the tracks go straight into rekordbox's collection, so they are written here.
+    A track is settled once rekordbox has analysed it with its cues in place: until then every run
+    puts back a cue that is missing, and after that a cue you delete stays deleted."""
+    id = "intake_hotcues"
+    title = "Hotcues into rekordbox"
+    description = ("Writes the intake's hotcues onto its tracks in rekordbox. Never overwrites a hotcue. "
+                   "Rekordbox must be closed.")
+    order = 94  # after the tracks and our grids are in rekordbox, before the gain reads hotcue A
+    optional = False
+    needs = "hotcue"
+
+    def run(self, ctx: Context, values: dict) -> None:
+        settled = set(_load_done())
+        try:
+            tracks = json.loads(XML_STATE.read_text(encoding="utf-8"))["tracks"]
+        except (OSError, ValueError, KeyError):
+            return
+        wanted = {Path(p).as_posix().lower(): t["cues"] for p, t in tracks.items() if t.get("cues")}
+        wanted = {p: cues for p, cues in wanted.items() if p not in settled}
+        if not wanted or not rekordbox.closed(ctx.ask):
+            return
+
+        from pyrekordbox import Rekordbox6Database  # slow import, only when needed
+
+        database = rekordbox.db_path()
+        db = Rekordbox6Database(path=str(database))
+        try:
+            todo = []
+            for content in db.get_content().all():
+                path = rekordbox.local_path(content.FolderPath or "", database).as_posix().lower()
+                taken = {KINDS.index(c.Kind) for c in content.Cues if c.Kind in KINDS}
+                cues = [c for c in wanted.get(path, []) if c["slot"] not in taken]
+                if cues:
+                    todo.append((content, cues))
+                dat = analysis_file(database, content)
+                if path in wanted and dat and dat.is_file():
+                    settled.add(path)
+            if todo:
+                rekordbox.backup(database)
+                for content, cues in todo:
+                    for cue in cues:
+                        _write(db, content, {"colour_name": "", **cue})
+                db.commit()
+            _save_done(settled)
+        finally:
+            db.close()
+            db.engine.dispose()
+        if todo:
+            ctx.log(f"Hotcues: written on {len(todo)} tracks in rekordbox")
+
+
+def _load_done() -> list[str]:
+    try:
+        return json.loads(DONE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _save_done(done: set[str]) -> None:
+    DONE.parent.mkdir(parents=True, exist_ok=True)
+    DONE.write_text(json.dumps(sorted(done), ensure_ascii=False), encoding="utf-8")
 
 
 def _rules() -> list[dict]:
