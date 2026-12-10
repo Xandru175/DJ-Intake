@@ -22,6 +22,7 @@ from .. import loudness, rekordbox, system
 APP = system.DATA
 WRITTEN = APP / "gain_written.json"  # {rekordbox track id: gain this app last wrote}
 UNDO = APP / "gain_before_drop_gain.json"  # the gains the last run replaced
+BY_EAR = APP / "gain_by_ear.json"  # {rekordbox track id: the gain you set by hand that this app replaced}
 TRIMMED = APP / "trim_adjusted.json"  # tracks whose gain the old flat trim step changed: not set by hand
 HAND_SECONDS = 60  # a gain changed this long after rekordbox analysed the track was changed by hand
 SAME_DB = 0.05
@@ -103,20 +104,24 @@ def apply(ctx: Context, pick) -> None:
     ctx.log(f"Gain on {name}: " + ", ".join(f"{n} {what}" for what, n in counts.items() if n))
 
 
-def plan(contents, database: Path, log) -> tuple[list[tuple[object, float]], dict[str, int]]:
-    """(track, new gain) for every track whose gain should change, and how many tracks went which way."""
+def plan(contents, database: Path, log, hand: bool = False) -> tuple[list[tuple[object, float]], dict[str, int]]:
+    """(track, new gain) for every track whose gain should change, and how many tracks went which way.
+    hand: gains set by hand are matched too, and write() keeps each one it replaces in BY_EAR."""
     written = _load(WRITTEN, {})
     trimmed = {Path(p).as_posix() for p in _load(TRIMMED, [])}
     counts = dict.fromkeys(["changed", "already right", "set by hand, left", "not analysed", "failed"], 0)
     jobs = []
+    by_ear = set()
     for c in contents:
         if not c.MixerParams:
             counts["not analysed"] += 1
             continue
         path = rekordbox.local_path(c.FolderPath or "", database)
         if by_hand(c, written, trimmed, path):
-            counts["set by hand, left"] += 1
-            continue
+            if not hand:
+                counts["set by hand, left"] += 1
+                continue
+            by_ear.add(str(c.ID))
         bpm, cue = tempo(database, c), cue_a(c)
         if not path.is_file() or not bpm:
             counts["failed"] += 1
@@ -140,9 +145,9 @@ def plan(contents, database: Path, log) -> tuple[list[tuple[object, float]], dic
             counts["failed"] += 1
             continue
         new = round(loudness.gain(cache[k])[0], 2)
-        if abs(c.MixerParams[0].Gain - new) < SAME_DB:
+        if abs(c.MixerParams[0].Gain - new) < SAME_DB and str(c.ID) not in by_ear:
             counts["already right"] += 1
-        else:
+        else:  # a by-ear gain that already matches is still written, so it counts as the app's from here on
             planned.append((c, new))
             counts["changed"] += 1
     return planned, counts
@@ -173,13 +178,19 @@ def by_hand(content, written: dict, trimmed: set[str], path: Path) -> bool:
 def write(planned: list[tuple[object, float]]) -> None:
     """Sets the gains (commit the session after) and records them, with the old ones for undo."""
     written = _load(WRITTEN, {})
+    trimmed = {Path(p).as_posix() for p in _load(TRIMMED, [])}
+    by_ear = _load(BY_EAR, {})
+    database = rekordbox.db_path()
     undo = {}
     for c, new in planned:
         undo[str(c.ID)] = [p.Gain for p in c.MixerParams]
+        if by_hand(c, written, trimmed, rekordbox.local_path(c.FolderPath or "", database)):
+            by_ear[str(c.ID)] = c.MixerParams[0].Gain  # the latest gain set by ear, kept for good
         for p in c.MixerParams:
             p.Gain = new
         written[str(c.ID)] = new
     _save(UNDO, undo)
+    _save(BY_EAR, by_ear)
     _save(WRITTEN, written)
 
 
