@@ -79,8 +79,9 @@ it reads. Steps not built yet live in `dj_intake/steps/planned.py` and show as s
 ## Playlist links
 
 Spotify, SoundCloud and Apple Music links need no account. Spotify and Apple Music only show the
-first 100 or so tracks of a playlist, so split bigger ones. Any other source works as a CSV with
-artist and title columns.
+first 100 or so tracks of a playlist, so split bigger ones. A SoundCloud profile link brings in that
+profile's likes and reposts, leaving out DJ mixes. Any other source works as a CSV with artist and
+title columns.
 
 ## Adding a genre
 
