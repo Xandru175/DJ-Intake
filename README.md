@@ -39,6 +39,9 @@ to quit it first.
 The first page also offers Hotcues on a rekordbox playlist: it places hotcues by your Hotcues rules
 on tracks already in rekordbox. And Drop-matched gain: it sets rekordbox's gain on the whole
 collection, or one playlist, so every drop plays at the same level, leaving any gain you set by hand.
+And Fix off grids: it checks the beat grids rekordbox has, on the whole collection or one playlist,
+and fixes the ones at half tempo, out of time or with bar one a beat out, leaving grids you set by
+hand. Rekordbox can stay open while it checks; it asks you to quit it before it writes.
 
 ## Tracks you already have
 
