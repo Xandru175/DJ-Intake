@@ -7,7 +7,6 @@ beatgrid and hotcue steps through track.tags["grid"] and track.tags["cues"].
 """
 
 import json
-import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -27,8 +26,6 @@ class RekordboxXml(Step):
 
     def run(self, ctx: Context, values: dict) -> None:
         state = _load()
-        playlist = ctx.shared.get("playlist") or time.strftime("%Y-%m-%d")
-        entries = state["playlists"].setdefault(playlist, [])
         added = 0
         for track in ctx.tracks:
             if track.skip:
@@ -39,19 +36,20 @@ class RekordboxXml(Step):
                 "duration": round(tags["duration"]), "grid": track.tags.get("grid"),
                 "cues": track.tags.get("cues", []), "genre": track.tags.get("genre", ""),
             }
-            if str(track.path) not in entries:
-                entries.append(str(track.path))
             added += 1
         owned = 0
-        for path in ctx.existing():
-            if path not in state["tracks"] and Path(path).exists():
-                tags = audio.read_tags(Path(path))
-                state["tracks"][path] = {"artist": tags["artist"], "title": tags["title"] or Path(path).stem,
-                                         "duration": round(tags["duration"]), "grid": None, "cues": [], "genre": "",
-                                         "owned": True}  # yours already: listed, no grid or cues of ours
-            if path in state["tracks"] and path not in entries:
-                entries.append(path)
-                owned += 1
+        mine = set(ctx.existing())
+        for playlist, files in ctx.by_playlist().items():
+            entries = state["playlists"].setdefault(playlist, [])
+            for path in files:
+                if path in mine and path not in state["tracks"] and Path(path).exists():
+                    tags = audio.read_tags(Path(path))
+                    state["tracks"][path] = {"artist": tags["artist"], "title": tags["title"] or Path(path).stem,
+                                             "duration": round(tags["duration"]), "grid": None, "cues": [],
+                                             "genre": "", "owned": True}  # yours already: listed, no grid or cues
+                if path in state["tracks"] and path not in entries:
+                    entries.append(path)
+                    owned += path in mine
         # files deleted or moved since an earlier run drop out
         state["tracks"] = {p: t for p, t in state["tracks"].items() if Path(p).exists()}
         state["playlists"] = {d: [p for p in ps if p in state["tracks"]] for d, ps in state["playlists"].items()}
@@ -60,7 +58,8 @@ class RekordboxXml(Step):
         output = paths.XML
         output.parent.mkdir(parents=True, exist_ok=True)
         _write(state, output)
-        ctx.log(f"Added {added} new and {owned} owned tracks to playlist DJ Intake / {playlist} in {output}")
+        ctx.log(f"Added {added} new and {owned} owned tracks to " + ", ".join(
+            f"DJ Intake / {name}" for name in ctx.by_playlist()) + f" in {output}")
 
 
 def _load() -> dict:

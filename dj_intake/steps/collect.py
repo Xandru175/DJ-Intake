@@ -2,7 +2,7 @@ import time
 from pathlib import Path
 
 from . import Context, Step, Track
-from .. import paths, system
+from .. import paths, requested, system
 
 AUDIO = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".alac", ".ogg"}
 SETTLE_SECONDS = 5  # skip files changed this recently, in case one is still being moved in
@@ -29,4 +29,15 @@ class Collect(Step):
                 ctx.log(f"Still downloading, skipped: {path.name}")
                 continue
             ctx.tracks.append(Track(path))
-        ctx.log(f"Picked up {len(ctx.tracks)} files")
+        late = 0
+        named = ctx.shared.setdefault("downloaded", {})
+        for track, asked in requested.arrived([t.path for t in ctx.tracks]).items():
+            if str(track).lower() in named:  # fetched by this run's download step
+                continue
+            named[str(track).lower()] = (asked["artist"], asked["title"])
+            found = next(t for t in ctx.tracks if t.path == track)
+            if asked["playlist"] != ctx.playlist():
+                found.playlist = asked["playlist"]
+                late += 1
+        ctx.log(f"Picked up {len(ctx.tracks)} files"
+                + (f", {late} of them late downloads for other playlists, which go in those" if late else ""))

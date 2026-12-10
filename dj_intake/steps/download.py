@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import PureWindowsPath
 
 from . import Context, Setting, Step
-from .. import audio, paths, soulseek
+from .. import audio, paths, requested, soulseek
 
 SEARCH_SECONDS = 15  # how long each search collects answers
 SEARCHES_AT_ONCE = 3
@@ -109,6 +109,7 @@ class Job:
         self.current = None
         if self.candidates:
             pick = self.candidates.pop(0)
+            requested.note(pick["filename"], ctx.playlist(), self.artist, self.title)  # in case it lands after the run
             soulseek.download(pick["username"], pick["filename"], pick["size"])
             self.current, self.since, self.bytes = pick, time.time(), 0
             ctx.log(f"Downloading {self.name}: {PureWindowsPath(pick['filename']).name}")

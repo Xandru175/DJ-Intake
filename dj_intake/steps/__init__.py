@@ -6,6 +6,7 @@ discovered automatically, so adding a file here adds a page to the guide.
 
 import importlib
 import pkgutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -42,6 +43,7 @@ class Track:
     carry: float | None = None  # set when it replaces a copy of the same recording: the rekordbox track is kept,
     # with its cues, plays and tags, and its cues move this many seconds to fit the new file
     instead: str | None = None  # the library file that goes in the playlist in this one's place
+    playlist: str | None = None  # set on a download that finished after its own run: the playlist it was for
 
     @property
     def skip(self) -> bool:
@@ -62,8 +64,25 @@ class Context:
         lambda heading, hint, rows, options: [options[0]] * len(rows))
 
     def existing(self) -> list[str]:
-        """Library files that go in the run's playlist as they are: the tracks you already have."""
+        """Library files that go in a playlist as they are: the tracks you already have."""
         return list(dict.fromkeys(self.shared.get("owned", []) + [t.instead for t in self.tracks if t.instead]))
+
+    def playlist(self) -> str:
+        """The run's rekordbox playlist: the one named for it, or one named after the day."""
+        return self.shared.get("playlist") or time.strftime("%Y-%m-%d")
+
+    def by_playlist(self) -> dict[str, list[str]]:
+        """The files for each rekordbox playlist, the run's own first. A download that finished after its own
+        run goes in the playlist it was fetched for, and so does the library file used in its place."""
+        lists = {self.playlist(): []}
+        for track in self.tracks:
+            if not track.skip:
+                lists.setdefault(track.playlist or self.playlist(), []).append(str(track.path))
+        lists[self.playlist()] += self.shared.get("owned", [])
+        for track in self.tracks:
+            if track.instead:
+                lists.setdefault(track.playlist or self.playlist(), []).append(track.instead)
+        return {name: list(dict.fromkeys(files)) for name, files in lists.items()}
 
 
 class Step:

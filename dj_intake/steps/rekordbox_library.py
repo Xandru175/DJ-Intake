@@ -20,7 +20,6 @@ The database is backed up before every write.
 """
 
 import json
-import time
 from pathlib import Path
 
 from . import Context, Step
@@ -39,11 +38,9 @@ class RekordboxLibrary(Step):
 
     def run(self, ctx: Context, values: dict) -> None:
         pending = _load()
-        playlist = ctx.shared.get("playlist") or time.strftime("%Y-%m-%d")
-        entries = pending["playlists"].setdefault(playlist, [])
-        for path in [str(t.path) for t in ctx.tracks if not t.skip] + ctx.existing():
-            if path not in entries:
-                entries.append(path)
+        for playlist, files in ctx.by_playlist().items():
+            entries = pending["playlists"].setdefault(playlist, [])
+            entries += [path for path in files if path not in entries]
         for track in ctx.tracks:
             swap = [track.replaces, str(track.path), track.carry]
             if track.replaces and not track.skip and swap not in pending["replace"]:
