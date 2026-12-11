@@ -103,6 +103,12 @@ hotcues you set by hand (tempo, where the cues sit in bars, and what the music d
 It never sends track names, artists, playlists, your Soulseek name or password, or file paths.
 `dj_intake/telemetry.py` and `dj_intake/drop_data.py` are the whole of it.
 
+## Contributing
+
+Fixes and new steps are welcome as pull requests. Fork the repository, make your change on a branch,
+and open a pull request against `main` saying what it changes for a DJ. DJ Intake is not open source:
+[LICENSE](LICENSE) lets you fork it only to contribute, and a merged change becomes part of DJ Intake.
+
 ## Releasing
 
 `.venv\Scripts\python -m dj_intake.release 1.1.0 "What changed"` sets the version, commits, tags,
