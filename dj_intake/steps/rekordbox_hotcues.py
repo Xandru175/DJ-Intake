@@ -14,7 +14,7 @@ from . import Context, Setting, Step
 from .hotcues import DEFAULT_RULES, SLOTS, place
 from .rekordbox_grids import analysis_file
 from .rekordbox_xml import STATE as XML_STATE
-from .. import events, paths, rekordbox, system
+from .. import events, made, paths, rekordbox, system
 
 KINDS = [1, 2, 3, 5, 6, 7, 8, 9]  # rekordbox's Kind for hotcues A to H (4 was once a loop)
 DONE = system.DATA / "cues_written.json"  # intake tracks whose hotcues are settled in rekordbox
@@ -62,6 +62,7 @@ class RekordboxHotcues(Step):
                     for cue in cues:
                         _write(db, content, cue)
                 db.commit()
+                _record(planned, database)
         finally:
             db.close()
             db.engine.dispose()
@@ -113,6 +114,7 @@ class IntakeHotcues(Step):
                     for cue in cues:
                         _write(db, content, {"colour_name": "", **cue})
                 db.commit()
+                _record(todo, database)
             _save_done(settled)
         finally:
             db.close()
@@ -145,6 +147,7 @@ def plan(db, database, playlist, rules: list[dict], genre, each=iter) -> tuple[l
     """(track, cues to write) for each track in the playlist that gets a cue, and (track, why not) for the rest."""
     known = {e.id: e for e in events.discover()}
     songs = sorted(db.get_playlist_songs(PlaylistID=playlist.ID).all(), key=lambda s: s.TrackNo or 0)
+    placed = made.values(made.CUE)
     planned, skipped = [], []
     for song in each(songs):
         content = song.Content
@@ -153,6 +156,8 @@ def plan(db, database, playlist, rules: list[dict], genre, each=iter) -> tuple[l
         try:
             grid = _grid(database, content)
             path = rekordbox.local_path(content.FolderPath or "", database)
+            # a hotcue of ours that is gone is one you deleted: it stays deleted
+            taken |= {slot for slot in range(len(KINDS)) if made.cue_key(path, slot) in placed}
             if not path.is_file():
                 raise ValueError("file not found")
             cues, missing = place(events.Bars(path, grid[0], grid[1]), rules, genre, known, taken)
@@ -180,6 +185,12 @@ def _grid(database, content) -> tuple[float, float]:
     if len({b.tempo for b in beats}) != 1:
         raise ValueError("grid changes tempo")
     return beats[0].tempo / 100, start
+
+
+def _record(written: list[tuple], database: Path) -> None:
+    made.record(made.CUE, {
+        made.cue_key(rekordbox.local_path(content.FolderPath or "", database), cue["slot"]): round(cue["start"] * 1000)
+        for content, cues in written for cue in cues})
 
 
 def _write(db, content, cue: dict) -> None:

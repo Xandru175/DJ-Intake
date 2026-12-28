@@ -22,7 +22,7 @@ from pathlib import Path
 from . import Context, Setting, Step
 from .beatgrid import ANY_GENRE_BPM, FIT_AT_LEAST, detect, grid_for
 from .rekordbox_grids import _beats, _clear_ext, _load_done, _save_done, _write_dat, analysis_file
-from .. import rekordbox, system
+from .. import made, rekordbox, system
 
 OFF_MS = 15  # beats further than this from ours are off; closer is the gap between two good grids
 CHECKED = system.DATA / "grids_checked.json"  # {file: {"stamp": size and time, "grid": our grid or None}}
@@ -213,7 +213,7 @@ def write(fixes: list[tuple], log) -> int:
     keep = rekordbox.BACKUPS / f"grids-{time.strftime('%Y%m%d-%H%M%S')}"
     db = Rekordbox6Database(path=str(database))
     settled = set(_load_done())
-    written = 0
+    written = {}
     try:
         contents = {str(c.ID): c for c in db.get_content().all()}
         rekordbox.backup(database)
@@ -229,17 +229,18 @@ def write(fixes: list[tuple], log) -> int:
                 _clear_ext(ext)
             content.BPM = round(ours["bpm"] * 100)
             settled.add(key)
-            written += 1
+            written[key] = {"bpm": ours["bpm"], "start": ours["start"]}
             log(f"Grid fixed ({reason}): {t['path'].name}")
         if written:
             db.commit()
             _save_done(settled)
+            made.record(made.GRID, written)
     finally:
         db.close()
         db.engine.dispose()
     if written:
         log(f"The old analysis files are in {keep}")
-    return written
+    return len(written)
 
 
 def _keep(folder: Path, database: Path, *files: Path) -> None:

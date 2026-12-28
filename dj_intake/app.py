@@ -73,7 +73,8 @@ class App:
         self.run_report: dict = {}
         telemetry.catch_crashes(root)
         telemetry.opened()
-        self._measure_drops()
+        self._in_background("dj_intake.drop_data")
+        self._in_background("dj_intake.made")
         self._make_values()
 
         root.title("DJ Intake")
@@ -88,10 +89,10 @@ class App:
         threading.Thread(target=lambda: self.messages.put(("newer", update.newest())), daemon=True).start()
         root.after(100, self._drain)
 
-    def _measure_drops(self):
-        """Drop data in its own low-priority process, so the window never waits on it."""
+    def _in_background(self, module: str):
+        """Runs a module in its own low-priority process, so the window never waits on it."""
         try:
-            subprocess.Popen([str(system.windowless_python()), "-m", "dj_intake.drop_data"],
+            subprocess.Popen([str(system.windowless_python()), "-m", module],
                              cwd=telemetry.APP_FOLDER, **system.quiet(),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:

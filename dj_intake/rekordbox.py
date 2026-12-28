@@ -93,7 +93,14 @@ def closed(ask) -> bool:
 
 
 def backup(database: Path) -> None:
-    """A copy of master.db before every write, keeping the last few."""
+    """A copy of master.db before every write, keeping the last few. What you changed since the app's last
+    write is noted first, before the write can cover it."""
+    from . import made, telemetry
+
+    try:
+        made.look()
+    except Exception as error:  # the note must never stop a write
+        telemetry.exception(error, where="made")
     BACKUPS.mkdir(parents=True, exist_ok=True)
     copy_database(database, BACKUPS / f"master-{time.strftime('%Y%m%d-%H%M%S')}.db")
     for old in sorted(BACKUPS.glob("master-*.db"))[:-KEEP_BACKUPS]:

@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 from . import Context, Step
-from .. import rekordbox, system
+from .. import made, rekordbox, system
 from .rekordbox_xml import STATE as XML_STATE
 
 MATCH_MS = 2  # a grid already this close to ours is left alone
@@ -69,6 +69,8 @@ class RekordboxGrids(Step):
             if todo:
                 db.commit()
             _save_done(settled)
+            made.record(made.GRID, {made.file_key(rekordbox.local_path(c.FolderPath or "", database)):
+                                    {"bpm": grid["bpm"], "start": grid["start"]} for c, grid, *_ in todo})
         finally:
             db.close()
             db.engine.dispose()

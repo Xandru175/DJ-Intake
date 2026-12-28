@@ -17,15 +17,14 @@ from pathlib import Path
 from . import Context, Setting, Step
 from .rekordbox_hotcues import _grid
 from .rekordbox_xml import STATE as XML_STATE
-from .. import loudness, rekordbox, system
+from .. import loudness, made, rekordbox, system
 
 APP = system.DATA
-WRITTEN = APP / "gain_written.json"  # {rekordbox track id: gain this app last wrote}
 UNDO = APP / "gain_before_drop_gain.json"  # the gains the last run replaced
 BY_EAR = APP / "gain_by_ear.json"  # {rekordbox track id: the gain you set by hand that this app replaced}
 TRIMMED = APP / "trim_adjusted.json"  # tracks whose gain the old flat trim step changed: not set by hand
 HAND_SECONDS = 60  # a gain changed this long after rekordbox analysed the track was changed by hand
-SAME_DB = 0.05
+SAME_DB = made.SAME_DB
 CUE_A = 1  # rekordbox's Kind for hotcue A
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 3))  # leaves most of the CPU free
 
@@ -108,7 +107,7 @@ def plan(contents, database: Path, log, hand: bool = False,
          each=lambda items, total: items) -> tuple[list[tuple[object, float]], dict[str, int]]:
     """(track, new gain) for every track whose gain should change, and how many tracks went which way.
     hand: gains set by hand are matched too, and write() keeps each one it replaces in BY_EAR."""
-    written = _load(WRITTEN, {})
+    written = made.values(made.GAIN)
     trimmed = {Path(p).as_posix() for p in _load(TRIMMED, [])}
     counts = dict.fromkeys(["changed", "already right", "set by hand, left", "not analysed", "failed"], 0)
     jobs = []
@@ -176,7 +175,7 @@ def by_hand(content, written: dict, trimmed: set[str], path: Path) -> bool:
 
 def write(planned: list[tuple[object, float]]) -> None:
     """Sets the gains (commit the session after) and records them, with the old ones for undo."""
-    written = _load(WRITTEN, {})
+    written = made.values(made.GAIN)
     trimmed = {Path(p).as_posix() for p in _load(TRIMMED, [])}
     by_ear = _load(BY_EAR, {})
     database = rekordbox.db_path()
@@ -187,10 +186,9 @@ def write(planned: list[tuple[object, float]]) -> None:
             by_ear[str(c.ID)] = c.MixerParams[0].Gain  # the latest gain set by ear, kept for good
         for p in c.MixerParams:
             p.Gain = new
-        written[str(c.ID)] = new
     _save(UNDO, undo)
     _save(BY_EAR, by_ear)
-    _save(WRITTEN, written)
+    made.record(made.GAIN, {str(c.ID): new for c, new in planned})
 
 
 def _measure(job) -> tuple[str, dict | None]:

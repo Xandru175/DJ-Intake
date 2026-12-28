@@ -60,6 +60,13 @@ A playlist track you already have is never downloaded over yours. The run asks a
 Tracks matched by name are asked about before anything downloads. A download that sounds the same
 as a track you have under another name is asked about when the run ends.
 
+## What you change
+
+The app keeps every gain, beat grid and hotcue it sets in `%APPDATA%\DJ-Intake\made.json`. Fix what sounds
+wrong in rekordbox as you play: each time the app opens, and before it writes to rekordbox, it notes what you
+changed since in `your_changes.jsonl` beside it. `.venv\Scripts\python -m dj_intake.made` lists every value
+that differs from the app's, to find what it gets wrong. The app never changes back what you changed.
+
 ## Music sync
 
 `.venv\Scripts\python -m dj_intake.music_sync` makes the SSD a copy of the laptop: the SSD's
