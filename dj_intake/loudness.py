@@ -4,9 +4,10 @@ Loudness is K-weighted power (the ITU BS.1770 broadcast curve), measured in the 
 16-bar stretches. The absolute numbers mean something only with this same measure: TARGET is the
 median of (measure + gain) over 300 DnB tracks whose gain you set by ear (30th November 26).
 
-The drop is the loudest 16 bars, unless the first drop (hotcue A + 16 bars) is clearly quieter:
-then the first drop sets the gain, which matched your ears better. A first drop with far less bass
-than the loudest part is a build-up, not a drop (A landed early), so the loudest part is used.
+The loudest 16 bars set the gain, even when the first drop is quieter. Letting a quieter first drop
+set it made tracks too loud: on 75 of them it landed 2.2 dB off your by-ear gain (median), where the
+loudest part lands 0.6 dB off (28th December 26). The first drop (hotcue A + 16 bars) is still
+measured, to compare with the gains you change.
 """
 
 import json
@@ -17,8 +18,6 @@ import numpy as np
 from . import system
 
 TARGET = 61.34
-FIRST_DROP_GAP = 1.5  # dB the first drop must be under the loudest 16 bars to set the gain
-BUILDUP_BASS_GAP = 6.0  # dB of bass under the loudest 16 bars that marks a build-up, not a drop
 BARS = 16
 CUE_BARS_BEFORE_DROP = 16  # hotcue A sits this many bars before the first drop
 BASS_HZ = 150
@@ -51,14 +50,9 @@ def measure(path: Path, bpm: float, cue_a: float | None) -> dict:
     return out
 
 
-def gain(m: dict) -> tuple[float, str]:
-    """(rekordbox gain in dB, which part set it: "loudest", "first drop" or "build-up")."""
-    loudest = TARGET - m["k_max"]
-    if "k_drop" not in m or m["k_max"] - m["k_drop"] <= FIRST_DROP_GAP:
-        return loudest, "loudest"
-    if m["bass_max"] - m["bass_drop"] > BUILDUP_BASS_GAP:
-        return loudest, "build-up"
-    return TARGET - m["k_drop"], "first drop"
+def gain(m: dict) -> float:
+    """The rekordbox gain in dB that puts the track's loudest 16 bars at your level."""
+    return TARGET - m["k_max"]
 
 
 def key(path: Path, bpm: float, cue_a: float | None) -> str:

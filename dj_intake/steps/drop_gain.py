@@ -143,7 +143,7 @@ def plan(contents, database: Path, log, hand: bool = False,
         if k not in cache:
             counts["failed"] += 1
             continue
-        new = round(loudness.gain(cache[k])[0], 2)
+        new = round(loudness.gain(cache[k]), 2)
         if abs(c.MixerParams[0].Gain - new) < SAME_DB and str(c.ID) not in by_ear:
             counts["already right"] += 1
         else:  # a by-ear gain that already matches is still written, so it counts as the app's from here on
