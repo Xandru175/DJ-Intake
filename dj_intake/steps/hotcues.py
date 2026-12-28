@@ -26,7 +26,7 @@ class Hotcues(Step):
         if not rules:
             return
         known = {e.id: e for e in events.discover()}
-        for track in ctx.tracks:
+        for track in ctx.each(ctx.tracks):
             grid = track.tags.get("grid")
             if track.skip or not grid:
                 continue

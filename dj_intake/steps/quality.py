@@ -14,7 +14,7 @@ class Quality(Step):
     reject_folder = "Low quality"
 
     def run(self, ctx: Context, values: dict) -> None:
-        for track in ctx.tracks:
+        for track in ctx.each(ctx.tracks):
             if track.skip:
                 continue
             cutoff = audio.cutoff_khz(track.path)

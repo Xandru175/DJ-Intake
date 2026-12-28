@@ -93,7 +93,7 @@ def apply(ctx: Context, pick) -> None:
         contents, name = pick(db, database)
         if not contents:
             return
-        planned, counts = plan(contents, database, ctx.log)
+        planned, counts = plan(contents, database, ctx.log, each=ctx.each)
         if planned:
             rekordbox.backup(database)
             write(planned)
@@ -104,7 +104,8 @@ def apply(ctx: Context, pick) -> None:
     ctx.log(f"Gain on {name}: " + ", ".join(f"{n} {what}" for what, n in counts.items() if n))
 
 
-def plan(contents, database: Path, log, hand: bool = False) -> tuple[list[tuple[object, float]], dict[str, int]]:
+def plan(contents, database: Path, log, hand: bool = False,
+         each=lambda items, total: items) -> tuple[list[tuple[object, float]], dict[str, int]]:
     """(track, new gain) for every track whose gain should change, and how many tracks went which way.
     hand: gains set by hand are matched too, and write() keeps each one it replaces in BY_EAR."""
     written = _load(WRITTEN, {})
@@ -133,11 +134,9 @@ def plan(contents, database: Path, log, hand: bool = False) -> tuple[list[tuple[
     if missing:
         log(f"Gain: measuring {len(missing)} tracks")
         with ProcessPoolExecutor(WORKERS) as pool:
-            for n, (k, m) in enumerate(pool.map(_measure, missing, chunksize=4), 1):
+            for k, m in each(pool.map(_measure, missing), len(missing)):
                 if m is not None:
                     cache[k] = m
-                if n % 100 == 0:
-                    log(f"Gain: {n} of {len(missing)} measured")
         loudness.save_cache(cache)
     planned = []
     for (c, *_), k in zip(jobs, keys):

@@ -147,6 +147,7 @@ def _follow(ctx: Context, jobs: list[Job]) -> None:
         transfers = soulseek.downloads()
         for job in jobs:
             job.update(ctx, transfers)
+        ctx.progress(sum(j.finished for j in jobs), len(jobs))
         if time.time() - reported > REPORT_SECONDS:
             reported = time.time()
             done = sum(j.done for j in jobs)

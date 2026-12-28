@@ -62,6 +62,15 @@ class Context:
     # picked for each row. The first option is the default, and the answer when nobody can be asked.
     choose: Callable[[str, str, list[str], tuple[str, ...]], list[str]] = (
         lambda heading, hint, rows, options: [options[0]] * len(rows))
+    progress: Callable[[int, int], None] = lambda done, total: None  # tracks done and in all, for the bar
+
+    def each(self, items, total: int | None = None):
+        """The items one by one, moving the run's progress bar as each is finished."""
+        total = len(items) if total is None else total
+        self.progress(0, total)
+        for done, item in enumerate(items, 1):
+            yield item
+            self.progress(done, total)
 
     def existing(self) -> list[str]:
         """Library files that go in a playlist as they are: the tracks you already have."""

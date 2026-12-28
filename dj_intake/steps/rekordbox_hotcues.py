@@ -55,7 +55,7 @@ class RekordboxHotcues(Step):
             if playlist is None:
                 ctx.log(f"No rekordbox playlist called {name}.")
                 return
-            planned, skipped = plan(db, database, playlist, rules, ctx.genre, ctx.log)
+            planned, skipped = plan(db, database, playlist, rules, ctx.genre, ctx.each)
             if planned:
                 rekordbox.backup(database)
                 for content, cues in planned:
@@ -141,12 +141,12 @@ def _rules() -> list[dict]:
     return json.loads(saved) if saved else DEFAULT_RULES
 
 
-def plan(db, database, playlist, rules: list[dict], genre, log) -> tuple[list, list[tuple[str, str]]]:
+def plan(db, database, playlist, rules: list[dict], genre, each=iter) -> tuple[list, list[tuple[str, str]]]:
     """(track, cues to write) for each track in the playlist that gets a cue, and (track, why not) for the rest."""
     known = {e.id: e for e in events.discover()}
     songs = sorted(db.get_playlist_songs(PlaylistID=playlist.ID).all(), key=lambda s: s.TrackNo or 0)
     planned, skipped = [], []
-    for n, song in enumerate(songs, 1):
+    for song in each(songs):
         content = song.Content
         label = f"{content.Artist.Name + ' - ' if content.Artist else ''}{content.Title}"
         taken = {KINDS.index(c.Kind) for c in content.Cues if c.Kind in KINDS}
@@ -163,8 +163,6 @@ def plan(db, database, playlist, rules: list[dict], genre, log) -> tuple[list, l
             planned.append((content, cues))
         else:
             skipped.append((label, ", ".join(missing) or "no rule placed a cue"))
-        if n % 10 == 0:
-            log(f"Hotcues: {n} of {len(songs)} tracks looked at")
     return planned, skipped
 
 

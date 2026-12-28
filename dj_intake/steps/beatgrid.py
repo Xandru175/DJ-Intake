@@ -39,7 +39,7 @@ class Beatgrid(Step):
         track.tags["grid"] = track.tags.pop("grid_suggested") if ticked else None
 
     def run(self, ctx: Context, values: dict) -> None:
-        for track in ctx.tracks:
+        for track in ctx.each(ctx.tracks):
             if track.skip or self.id in track.cleared:
                 continue
             try:

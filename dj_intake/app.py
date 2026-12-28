@@ -575,9 +575,24 @@ class App:
         self._show(self.running)
 
     def _running_page(self, frame):
-        bar = ttk.Progressbar(frame, mode="indeterminate", length=320)
-        bar.pack(anchor="w", pady=6)
-        bar.start(12)
+        self.bar = ttk.Progressbar(frame, mode="indeterminate", length=320)
+        self.bar.pack(anchor="w", pady=6)
+        self.bar.start(12)
+        self.bar_text = ttk.Label(frame, foreground=GRAY)
+        self.bar_text.pack(anchor="w")
+
+    def _show_progress(self, done: int, total: int, left: float | None):
+        """Fills the bar to done of total, with the time left. A total of 0 sets it moving to and fro again."""
+        if self.at is not self.running or not self.bar.winfo_exists():
+            return
+        if not total:
+            self.bar.configure(mode="indeterminate")
+            self.bar.start(12)
+            self.bar_text.configure(text="")
+            return
+        self.bar.stop()
+        self.bar.configure(mode="determinate", maximum=total, value=done)
+        self.bar_text.configure(text=f"{done} of {total}" + (f", {_time_left(left)}" if left else ""))
 
     def _run_steps(self, data: dict, ctx: Context | None = None, after: int = -1, only=None):
         """Run every step you said yes to (and every always-on one) whose order is after `after`, or only `only`."""
@@ -586,7 +601,7 @@ class App:
             folders = {Path(v["folder"]) for v in data["file_into_library"].get("by_genre", {}).values()
                        if v.get("folder")}
             ctx = Context(tracks=[], log=self.messages.put, genre=genre, music_folders=sorted(folders),
-                          ask=self._ask, choose=self._choose)
+                          ask=self._ask, choose=self._choose, progress=self._progress)
         stopped, step = "", None
         timings = self.run_report["step_seconds"]
         try:
@@ -597,6 +612,7 @@ class App:
                                  or step.needs and not data[step.needs].get("enabled")):
                     continue
                 ctx.log(f"--- {step.title}")
+                ctx.progress(0, 0)
                 began = time.monotonic()
                 step.run(ctx, data[step.id])
                 timings[step.id] = round(timings.get(step.id, 0) + time.monotonic() - began, 1)
@@ -614,6 +630,13 @@ class App:
             self.run_report["stopped_in"] = step.id if step else ""
             telemetry.exception(error, where="run", step=step.id if step else "", job=self.run_report["job"])
         self.messages.put(("finished", ctx, stopped))
+
+    def _progress(self, done: int, total: int):
+        """Called from the run's thread: how many tracks of the step are done, with the time left at its pace so far."""
+        if not done:
+            self.progress_began = time.monotonic()
+        left = (time.monotonic() - self.progress_began) / done * (total - done) if done else None
+        self.messages.put(("progress", done, total, left))
 
     def _ask(self, text: str) -> bool:
         """Called from the run's thread: shows the question on the window's thread and waits for the answer."""
@@ -755,6 +778,8 @@ class App:
                 for picker in self.pickers:
                     if picker.winfo_exists():
                         picker.configure(values=self.playlist_names)
+            elif kind == "progress":
+                self._show_progress(*rest)
             elif kind == "ask":
                 text, answered, answer = rest
                 answer["retry"] = messagebox.askretrycancel("DJ Intake", text, parent=self.root)
@@ -774,6 +799,10 @@ class App:
                 else:
                     self._close()
         self.root.after(100, self._drain)
+
+
+def _time_left(seconds: float) -> str:
+    return "under a minute left" if seconds < 60 else f"about {round(seconds / 60)} min left"
 
 
 class RulesEditor:

@@ -120,6 +120,7 @@ def plan(ctx: Context, tracks: list[dict]) -> tuple[list[tuple], dict[str, int]]
     fresh = [k for t, k, _ in todo if checked.get(k, {}).get("stamp") != _stamp(t["path"])]
     if fresh:
         ctx.log(f"Grids: checking {len(fresh)} tracks against the audio")
+        ctx.progress(0, len(fresh))
     fixes, done = [], 0
     for t, key, theirs in todo:
         stamp = _stamp(t["path"])
@@ -130,10 +131,9 @@ def plan(ctx: Context, tracks: list[dict]) -> tuple[list[tuple], dict[str, int]]
                 ours = None
             checked[key] = {"stamp": stamp, "grid": ours}
             done += 1
+            ctx.progress(done, len(fresh))
             if done % SAVE_EVERY == 0:
                 _save(checked)
-            if done % 100 == 0:
-                ctx.log(f"Grids: {done} of {len(fresh)} checked")
         ours = checked[key]["grid"]
         if ours is None:
             counts["failed"] += 1
