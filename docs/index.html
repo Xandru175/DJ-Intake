@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Intake</title>
+<meta name="description" content="Paste a playlist link. Get the tracks in rekordbox, ready to mix.">
+<link rel="icon" href="icon.png">
+<style>
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin: 0; background: #15171c; color: #f2f3f5; font: 17px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 600px; margin: 0 auto; padding: 48px 20px 64px; display: flex; flex-direction: column; gap: 20px; }
+img { width: 96px; height: 96px; margin: 0 0 -4px -8px; }
+h1 { font-size: 34px; line-height: 1.2; margin: 0; }
+h2 { font-size: 20px; margin: 12px 0 10px; }
+p { margin: 0; color: #aeb4c0; }
+.get { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+a.go { background: #22252d; color: #f2f3f5; border-radius: 12px; padding: 18px 12px; text-align: center; text-decoration: none; font-weight: 600; font-size: 19px; }
+a.go.yours { background: #2fd6ae; color: #04261e; }
+a.go:hover { filter: brightness(1.12); }
+:focus-visible { outline: 2px solid #2fd6ae; outline-offset: 3px; }
+ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: flex; flex-direction: column; gap: 10px; }
+li { counter-increment: n; background: #22252d; border-radius: 12px; padding: 14px 16px 14px 58px; position: relative; }
+li::before { content: counter(n); position: absolute; left: 15px; top: 12px; width: 30px; height: 30px; border-radius: 50%; background: #0f5a4a; color: #c9fff0; display: grid; place-items: center; font-weight: 600; }
+li small { display: block; color: #aeb4c0; font-size: 15px; }
+[hidden] { display: none; }
+@media (max-width: 480px) { .get { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="">
+  <h1>Paste a playlist link. Get the tracks in rekordbox, ready to mix.</h1>
+  <div class="get">
+    <a class="go" id="windows" href="https://github.com/Xandru175/DJ-Intake/releases/latest/download/DJ-Intake-Windows.exe">Get it for Windows</a>
+    <a class="go" id="mac" href="https://github.com/Xandru175/DJ-Intake/releases/latest/download/DJ-Intake-Mac.dmg">Get it for Mac</a>
+  </div>
+
+  <section id="windows-steps">
+    <h2>On Windows</h2>
+    <ol>
+      <li>Double-click the file you downloaded</li>
+      <li>If Windows says it protected your PC, press More info, then Run anyway <small>Only this once.</small></li>
+      <li>DJ Intake opens. Paste your link <small>Next time, open it from your desktop.</small></li>
+    </ol>
+  </section>
+
+  <section id="mac-steps">
+    <h2>On a Mac</h2>
+    <ol>
+      <li>Double-click the file you downloaded, and drag DJ Intake onto Applications</li>
+      <li>Open DJ Intake from Applications <small>Your Mac says it can't check it. Press Done.</small></li>
+      <li>Open System Settings, then Privacy &amp; Security, scroll down and press Open Anyway <small>Only this once.</small></li>
+      <li>DJ Intake opens. Paste your link</li>
+    </ol>
+    <p style="margin-top:10px;font-size:15px">For Macs with an Apple chip, which is most from 2020 on.</p>
+  </section>
+</main>
+<script>
+  // your own system first, and only its steps until the other button is pressed
+  const both = ["windows", "mac"];
+  function show(system) {
+    for (const s of both) {
+      document.getElementById(s + "-steps").hidden = s !== system;
+      document.getElementById(s).classList.toggle("yours", s === system);
+    }
+  }
+  const agent = navigator.userAgent;
+  show(/Mac OS X|Macintosh/.test(agent) ? "mac" : "windows");
+  for (const s of both) document.getElementById(s).addEventListener("click", () => show(s));
+</script>
+</body>
+</html>

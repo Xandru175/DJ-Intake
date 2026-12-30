@@ -1,6 +1,6 @@
 @echo off
-rem One-off setup: Python packages, fpcalc (the Chromaprint fingerprint tool), slskd (the Soulseek
-rem client the intake downloads with) and the Soulseek folders.
+rem One-off setup for running from source; friends get the app from the download page instead. It installs the
+rem Python packages, fpcalc (the Chromaprint fingerprint tool) and slskd (the Soulseek client), and makes the folders.
 cd /d "%~dp0"
 if not exist .venv python -m venv .venv
 .venv\Scripts\python -m pip install -q -r requirements.txt
@@ -17,5 +17,4 @@ if not exist tools\slskd\slskd.exe (
     del tools\slskd.zip
 )
 .venv\Scripts\python -m dj_intake.paths
-.venv\Scripts\python -m dj_intake.rekordbox_settings
-echo Setup done. Open DJ Intake, paste a playlist link and pick a Soulseek name and password.
+echo Setup done. Open DJ-Intake.bat and paste a playlist link.

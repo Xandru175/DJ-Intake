@@ -1,6 +1,7 @@
 #!/bin/bash
-# One-off setup on macOS: Python packages, fpcalc (the Chromaprint fingerprint tool), slskd (the
-# Soulseek client the intake downloads with) and the Soulseek folders. Double-click it in Finder.
+# One-off setup on macOS for running from source; friends get the app from the download page instead. It installs
+# the Python packages, fpcalc (the Chromaprint fingerprint tool) and slskd (the Soulseek client), and makes the
+# folders. Double-click it in Finder.
 cd "$(dirname "$0")" || exit 1
 set -e
 PYTHON=$(command -v python3.12 || command -v python3)
@@ -21,5 +22,4 @@ fi
 chmod +x tools/fpcalc tools/slskd/slskd DJ-Intake.command Setup.command
 xattr -dr com.apple.quarantine . 2>/dev/null || true  # downloaded files are blocked until this is cleared
 .venv/bin/python -m dj_intake.paths
-.venv/bin/python -m dj_intake.rekordbox_settings
-echo "Setup done. Open DJ-Intake.command, paste a playlist link and pick a Soulseek name and password."
+echo "Setup done. Open DJ-Intake.command and paste a playlist link."

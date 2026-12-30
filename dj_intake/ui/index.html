@@ -56,7 +56,7 @@ input.link { width: 100%; padding: 15px 14px; font-size: 16px; }
 .log { font: 12px/1.5 Consolas, Menlo, monospace; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border-radius: 8px; padding: 10px 12px; max-height: 40vh; overflow: auto; }
 ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: flex; flex-direction: column; gap: 12px; }
 ol li { counter-increment: n; background: var(--card); border-radius: 12px; padding: 14px 16px 14px 56px; position: relative; }
-ol li::before { content: counter(n); position: absolute; left: 14px; top: 11px; width: 28px; height: 28px; border-radius: 50%; background: var(--picked); color: var(--on-picked); display: grid; place-items: center; font-weight: 600; }
+ol li::before { content: counter(n); position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; border-radius: 50%; background: var(--picked); color: var(--on-picked); display: grid; place-items: center; font-weight: 600; }
 label { display: flex; flex-direction: column; gap: 4px; }
 .rules { display: flex; flex-direction: column; gap: 8px; }
 .rules .row { flex-wrap: wrap; }
@@ -368,13 +368,14 @@ function donePage() {
     h("h1", {}, "That did not work"), h("p", {}, r.stopped),
     button("Try again", () => { details = false; act("home"); }, "go"), log()];
   if (r.to_analyse) return [
-    h("h1", {}, "One last step, in rekordbox"),
+    h("div", {}, h("h1", {}, "One last step, in rekordbox"),
+      count > 0 && h("p", {class: "soft"}, `${many(count, "track")} ${count === 1 ? "is" : "are"} in. Now the volume and beat grids.`)),
     h("ol", {},
       h("li", {}, button("Open rekordbox", () => act("open_rekordbox"), "go")),
       h("li", {}, r.playlist ? `Open the playlist \u201c${r.playlist}\u201d and select all its tracks` : "Select your new tracks"),
       h("li", {}, "Right-click them and pick Analyze Track"),
       h("li", {}, "When it is done, close rekordbox")),
-    h("p", {class: "soft"}, "The volume and beat grids then go on by themselves. Keep this window open."),
+    h("p", {class: "soft"}, "The rest happens by itself. Keep this window open."),
     missing(r), again("plain"), log()];
   if (r.job && r.job !== "intake") return [
     h("h1", {}, "Done"), h("p", {}, r.summary), button("Back", () => act("home"), "go"), log()];
