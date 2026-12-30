@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, engine, rekordbox, soulseek, system
+from . import RUNTIME, VERSION, audio, engine, rekordbox, soulseek, system
 from .app import PAGE
 from .steps import Context
 from .steps.beatgrid import MODEL, detect, fit
@@ -85,7 +85,7 @@ def volume_workers(folder: Path) -> str:
 
 
 def main() -> int:
-    failed, lines = False, []
+    failed, lines = False, [f"DJ Intake {VERSION}, runtime {RUNTIME}, from {Path(__file__).parent}"]
     for check in (page, fingerprint, soulseek_client, rekordbox_library, volume_workers, beat_grid):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             try:

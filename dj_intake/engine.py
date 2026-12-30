@@ -64,12 +64,6 @@ class Engine:
     def begin(self) -> None:
         """The slow looks around at start, so the window is up at once."""
         telemetry.opened()
-        for name in ("dj_intake.drop_data", "dj_intake.made"):
-            try:
-                subprocess.Popen(system.module(name), cwd=system.HOME, **system.quiet(),
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError:
-                pass
         threading.Thread(target=self._look_for_rekordbox, daemon=True).start()
         threading.Thread(target=self._look_for_update, daemon=True).start()
 
@@ -77,6 +71,12 @@ class Engine:
         self.has_rekordbox = rekordbox.installed()
         if not self.has_rekordbox:
             return
+        for name in ("dj_intake.drop_data", "dj_intake.made"):
+            try:
+                subprocess.Popen(system.module(name), cwd=system.HOME, **system.quiet(),
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
         try:
             self.playlists = rekordbox.playlists()
         except Exception as error:  # typing a name still works

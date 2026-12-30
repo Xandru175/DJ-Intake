@@ -45,13 +45,22 @@ def newest() -> Path:
 def main() -> None:
     os.environ["DJ_INTAKE_HOME"] = str(HOME)
     sys.pycache_prefix = str(DATA / "pycache")  # never into the app: on a Mac that breaks its seal
+    for name in ("stdout", "stderr"):  # a windowed app has neither, and a module that prints would fail
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     code = newest()
     sys.path.insert(0, str(code))
     multiprocessing.freeze_support()  # a worker of the volume step starts here, and goes no further
     if sys.argv[1:2] == ["--module"]:
         name = sys.argv[2]
         sys.argv = sys.argv[2:]
-        runpy.run_module(name, run_name="__main__", alter_sys=True)
+        try:
+            runpy.run_module(name, run_name="__main__", alter_sys=True)
+        except Exception as error:  # these work unseen in the background, so no window may come up about them
+            from dj_intake import telemetry
+
+            telemetry.exception(error, where=name, wait=True)
+            sys.exit(1)
         return
     if code != HOME:
         try:
