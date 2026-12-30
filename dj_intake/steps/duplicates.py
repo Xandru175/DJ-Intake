@@ -16,10 +16,8 @@ REPLACE = "Replace mine"  # the new file takes its place everywhere; yours moves
 # A different version starts as a fresh track, since your cues would not fit it.
 KEEP_BOTH = "Keep both"  # the new file is another track beside yours
 OPTIONS = (USE_MINE, REPLACE, KEEP_BOTH)
-HINT = (f"{USE_MINE}: the track you have goes in the playlist. "
-        f"{REPLACE}: the new file takes its place in every playlist, and yours moves to the Replaced folder. "
-        "A better copy of the same recording keeps your cues, plays and tags. "
-        f"{KEEP_BOTH}: the new file is added beside yours.")
+HINT = (f"{USE_MINE} puts the one you have in the playlist. {REPLACE} puts a new copy in its place and moves yours "
+        "to the Replaced folder.")
 
 
 class Duplicates(Step):
@@ -28,7 +26,8 @@ class Duplicates(Step):
     description = "Holds files that sound the same as a track in your rekordbox collection or music folders."
     order = 30
     optional = False
-    hold_title = "Already in your library"
+    working = "Looking for tracks you already have"
+    hold_title = "You already have these"
     hold_hint = HINT
     hold_options = OPTIONS
     reject_folder = "Duplicate"

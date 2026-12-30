@@ -24,6 +24,8 @@ DONE = system.DATA / "grids_written.json"  # tracks whose grid is settled
 class RekordboxGrids(Step):
     id = "rekordbox_grids"
     title = "Grids into rekordbox"
+    rekordbox = True
+    working = "Setting beat grids"
     description = "Writes our beat grids over rekordbox's analysis on intake tracks. Rekordbox must be closed."
     order = 93
     optional = False

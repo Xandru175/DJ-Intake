@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Intake</title>
+<style>
+:root {
+  --back: #15171c; --card: #22252d; --line: #363b47; --text: #f2f3f5; --soft: #aeb4c0;
+  --go: #2fd6ae; --on-go: #04261e; --picked: #0f5a4a; --on-picked: #c9fff0;
+  --wave: #6ea8ff; --cue: #5fe36a; --bad: #ff8d8d;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin: 0; background: var(--back); color: var(--text); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+#top { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px 0; min-height: 50px; }
+#page { max-width: 560px; margin: 0 auto; padding: 18px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 26px; font-weight: 600; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+h2 { font-size: 18px; font-weight: 600; margin: 18px 0 0; }
+p { margin: 0; overflow-wrap: anywhere; }
+.soft { color: var(--soft); }
+.small { font-size: 13px; }
+.bad { color: var(--bad); }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--card); border: 1px solid transparent; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+button:hover { border-color: var(--line); }
+button:disabled { opacity: .6; cursor: default; }
+button.go { background: var(--go); color: var(--on-go); font-weight: 600; font-size: 17px; padding: 14px; width: 100%; }
+button.go:hover { filter: brightness(1.08); }
+button.plain { background: none; color: var(--soft); padding: 6px 10px; }
+button.picked { background: var(--picked); color: var(--on-picked); }
+input, select { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+input.link { width: 100%; padding: 15px 14px; font-size: 16px; }
+:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > .wide { flex: 1; min-width: 0; }
+.three > * { flex: 1; }
+.card { background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.card input, .card select, .card button:not(.switch):not(.picked):not(.go) { background: var(--back); }
+.card svg { display: block; width: 100%; height: 44px; }
+.off svg { opacity: .3; }
+.switch { width: 46px; height: 26px; border-radius: 13px; background: var(--line); padding: 0; position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; left: 3px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .12s; }
+.switch[aria-checked=true] { background: var(--go); }
+.switch[aria-checked=true]::after { left: 22px; }
+.bar { height: 10px; border-radius: 5px; background: var(--card); overflow: hidden; }
+.bar div { height: 100%; background: var(--go); border-radius: 5px; transition: width .4s; }
+.bar.busy div { width: 30%; animation: busy 1.4s ease-in-out infinite alternate; }
+@keyframes busy { from { margin-left: 0; } to { margin-left: 70%; } }
+@media (prefers-reduced-motion: reduce) { .bar.busy div { animation: none; } .switch::after, .bar div { transition: none; } }
+.list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.track { background: var(--card); border-radius: 8px; padding: 9px 12px; display: flex; gap: 10px; }
+.track span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track .done { color: var(--go); }
+.track.waiting, .track.missing { color: var(--soft); }
+.log { font: 12px/1.5 Consolas, Menlo, monospace; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border-radius: 8px; padding: 10px 12px; max-height: 40vh; overflow: auto; }
+ol { margin: 0; padding: 0; list-style: none; counter-reset: n; display: flex; flex-direction: column; gap: 12px; }
+ol li { counter-increment: n; background: var(--card); border-radius: 12px; padding: 14px 16px 14px 56px; position: relative; }
+ol li::before { content: counter(n); position: absolute; left: 14px; top: 11px; width: 28px; height: 28px; border-radius: 50%; background: var(--picked); color: var(--on-picked); display: grid; place-items: center; font-weight: 600; }
+label { display: flex; flex-direction: column; gap: 4px; }
+.rules { display: flex; flex-direction: column; gap: 8px; }
+.rules .row { flex-wrap: wrap; }
+.rules input { width: 64px; }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<main id="page"></main>
+<script>
+"use strict";
+const KEY = new URLSearchParams(location.search).get("key");
+const $top = document.getElementById("top"), $page = document.getElementById("page");
+let S = null;           // the app's state, as of the last look
+let local = "link";     // which page of the home screen: link, extras or more
+let playlist = null;    // what the link turned out to be: {name, count, note}
+let problem = "";       // shown in red on the page
+let busy = false;       // a button's work is under way
+let details = false;    // the run's log is open
+let picks = [];         // the answers to the question on screen
+let drawn = "";         // what is on screen, so it is only drawn again when it changes
+
+async function call(name, ...args) {
+  const reply = await fetch("/" + name, {method: "POST", headers: {"X-Key": KEY}, body: JSON.stringify(args)});
+  const answer = await reply.json();
+  if (!reply.ok) throw new Error(answer);
+  return answer;
+}
+
+function h(tag, props = {}, ...children) {
+  const svg = ["svg", "path", "line", "rect"].includes(tag);
+  const el = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name.startsWith("on")) el.addEventListener(name.slice(2), value);
+    else if (name === "value" || name === "disabled" || name === "selected") el[name] = value;
+    else if (value !== null && value !== undefined && value !== false) el.setAttribute(name, value);
+  }
+  el.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false && c !== ""));
+  return el;
+}
+const button = (text, onclick, kind = "") => h("button", {class: kind, onclick, type: "button"}, text);
+const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const step = id => S.steps.find(s => s.id === id);
+
+async function act(name, ...args) {  // a change that only the app can make, then the page as it is now
+  try { await call(name, ...args); } catch (error) { problem = error.message; }
+  await look(true);
+}
+function go(page) { local = page; problem = ""; draw(true); window.scrollTo(0, 0); }
+
+// ----- home: the link, then what to do to the tracks
+
+function linkPage() {
+  const input = h("input", {class: "link", value: step("wishlist").values.playlist, "aria-label": "Playlist link",
+    placeholder: "Spotify, SoundCloud or Apple Music", spellcheck: "false", autocomplete: "off",
+    onkeydown: e => { if (e.key === "Enter") next(); }, onfocus: () => input.select()});
+  const said = h("p", {class: "bad", "aria-live": "polite"}, problem);
+  const go_on = button("Next", next, "go");
+  async function next() {
+    if (busy) return;
+    busy = true; go_on.disabled = true; go_on.textContent = "Reading the playlist"; said.textContent = "";
+    let found;
+    try { found = await call("read_link", input.value); } catch (error) { found = {problem: error.message}; }
+    busy = false; go_on.disabled = false; go_on.textContent = "Next";
+    if (found.problem) { said.textContent = found.problem; input.focus(); return; }
+    playlist = found;
+    await look();
+    go("extras");
+  }
+  async function csv() {
+    const file = await call("browse", "csv");
+    if (file) { input.value = file; next(); }
+  }
+  setTimeout(() => input.focus());
+  return [
+    h("h1", {}, "Paste your playlist link"),
+    h("div", {}, input),
+    said,
+    h("h2", {style: "margin-top:4px"}, "What music is it?"),
+    genrePicker(),
+    go_on,
+    S.canBrowse && button("Use a CSV file instead", csv, "plain"),
+  ];
+}
+
+function genrePicker() {
+  return h("div", {class: "row three"}, S.genres.map(g =>
+    h("button", {type: "button", class: g.id === S.genre ? "picked" : "", "aria-pressed": String(g.id === S.genre),
+      onclick: async e => {
+        await call("set_genre", g.id);
+        for (const other of e.target.parentNode.children) {
+          other.className = other === e.target ? "picked" : "";
+          other.setAttribute("aria-pressed", String(other === e.target));
+        }
+        await look();
+        if (local === "more") draw(true);  // the music folder is another one now
+      }}, g.name)));
+}
+
+const wave = (...parts) => h("svg", {viewBox: "0 0 480 44", preserveAspectRatio: "none", "aria-hidden": "true"}, parts);
+const bars = (from, to, size) => {  // a stretch of waveform, size(x) is its half height
+  let d = "";
+  for (let x = from; x < to; x += 5) d += `M${x} ${22 - size(x)}V${22 + size(x)}`;
+  return h("path", {d, stroke: "var(--wave)", "stroke-width": "3"});
+};
+const rough = x => 0.75 + 0.25 * Math.abs(Math.sin(x * 1.7) + Math.sin(x * 0.61)) / 2;
+const pictures = {
+  intake_gain: () => wave(
+    ...[0, 1, 2, 3].map(i => bars(8 + i * 120, 104 + i * 120, x => 15 * rough(x))),
+    h("path", {d: "M0 5H480M0 39H480", stroke: "var(--go)", "stroke-width": "2", "stroke-dasharray": "7 5"})),
+  beatgrid: () => wave(
+    bars(0, 480, x => { const into = (x % 60) / 60; return 19 * Math.exp(-3.2 * into) * rough(x) + 1.5; }),
+    h("path", {d: [0, 1, 2, 3, 4, 5, 6, 7].map(i => `M${i * 60 + 1} 0V44`).join(""), stroke: "#fff", "stroke-width": "2"})),
+  hotcue: () => wave(
+    bars(0, 280, x => 5 * rough(x) + 3 * x / 280), bars(280, 480, x => 20 * rough(x)),
+    h("path", {d: "M100 0V44", stroke: "var(--cue)", "stroke-width": "5"}),
+    h("path", {d: "M112 6H272M264 2L272 6L264 10", stroke: "var(--cue)", "stroke-width": "2", fill: "none"})),
+};
+
+function toggle(on, name, change) {
+  return h("button", {type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-label": name,
+    onclick: change});
+}
+
+function extraCard(id, name, extra) {
+  const it = step(id);
+  return h("div", {class: "card" + (it.on ? "" : " off")},
+    h("div", {class: "row"}, h("div", {class: "wide"}, name), it.on && extra,
+      toggle(it.on, name, () => act("set_tick", id, !it.on))),
+    pictures[id]());
+}
+
+function cueBars() {
+  const rules = readRules();
+  if (rules.length !== 1 || rules[0].event !== "drop" || rules[0].when !== "before")
+    return button(many(rules.length, "hotcue"), () => go("more"));
+  return h("select", {"aria-label": "Bars before the drop", onchange: e => {
+    rules[0].bars = Number(e.target.value);
+    call("set_value", "hotcue", "rules", JSON.stringify(rules)).then(() => look());
+  }}, [...new Set([8, 16, 32, 64, rules[0].bars])].sort((a, b) => a - b).map(n =>
+    h("option", {value: n, selected: n === rules[0].bars}, `${n} bars`)));
+}
+
+function extrasPage() {
+  const start = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const wrong = await call("start");
+      problem = wrong.join("\n");
+    } catch (error) { problem = error.message; }
+    busy = false;
+    if (!problem) local = "link";
+    await look(true);
+  };
+  return [
+    h("div", {}, h("h1", {}, playlist && playlist.name || "Your playlist"),
+      playlist && h("p", {class: "soft"}, playlist.note || many(playlist.count, "track"))),
+    S.hasRekordbox === false
+      ? h("div", {class: "card"}, "rekordbox is not on this computer, so your tracks go in a folder.")
+      : [extraCard("intake_gain", "Same volume on every drop"),
+         extraCard("beatgrid", "Beat grids"),
+         extraCard("hotcue", "Hotcue before the drop", cueBars())],
+    problem && h("p", {class: "bad", "aria-live": "polite"}, problem),
+    button("Get my tracks", start, "go"),
+  ];
+}
+
+// ----- more: every setting, and the jobs on tracks already in rekordbox
+
+function readRules() {
+  try { return JSON.parse(step("hotcue").values.rules || "[]"); } catch { return []; }
+}
+
+function field(it, setting) {
+  const value = it.values[setting.key];
+  const keep = v => call("set_value", it.id, setting.key, v);
+  if (setting.kind === "link") return null;
+  if (setting.kind === "rules") return rulesEditor();
+  if (setting.kind === "tick")
+    return h("div", {class: "row"}, h("div", {class: "wide"}, setting.label),
+      toggle(value === "1", setting.label, () => act("set_value", it.id, setting.key, value === "1" ? "0" : "1")));
+  if (setting.key === "playlist" && it.values.whole === "1") return null;
+  const input = h("input", {value, class: "wide", placeholder: setting.hint, spellcheck: "false", autocomplete: "off",
+    type: setting.kind === "secret" ? "password" : "text", list: setting.kind === "playlist" ? "playlists" : null,
+    onchange: e => keep(e.target.value)});
+  return h("label", {}, h("span", {class: "small soft"}, setting.label),
+    h("div", {class: "row"}, input, setting.kind === "folder" && S.canBrowse && button("Browse", async () => {
+      const folder = await call("browse", "folder");
+      if (folder) { input.value = folder; keep(folder); }
+    })));
+}
+
+function rulesEditor() {
+  const rules = readRules(), box = h("div", {class: "rules"});
+  const keep = () => call("set_value", "hotcue", "rules", JSON.stringify(rules)).then(() => look());
+  const pick = (rule, key, options, name) => h("select", {"aria-label": name, onchange: e => { rule[key] = e.target.value; keep(); }},
+    options.map(([v, text]) => h("option", {value: v, selected: v === rule[key]}, text)));
+  const same = list => list.map(v => [v, v]);
+  function fill() {
+    box.replaceChildren(...rules.map((rule, i) => h("div", {class: "row"},
+      h("input", {type: "number", min: 0, max: 256, value: rule.bars, "aria-label": "Bars",
+        onchange: e => { rule.bars = Math.max(0, Math.round(Number(e.target.value) || 0)); keep(); }}), "bars",
+      pick(rule, "when", same(["before", "after", "on"]), "Before or after"),
+      pick(rule, "event", S.rules.events.map(e => [e.id, e.name]), "What"),
+      pick(rule, "slot", same(S.rules.slots), "Hotcue"),
+      pick(rule, "colour", same(Object.keys(S.rules.colours)), "Colour"),
+      button("Remove", () => { rules.splice(i, 1); keep(); fill(); }))),
+      button("Add a hotcue", () => {
+        rules.push({event: S.rules.events[0].id, bars: 16, when: "before", slot: "Next free", colour: "Green"});
+        keep(); fill();
+      }));
+  }
+  fill();
+  return box;
+}
+
+function morePage() {
+  const run = async (...args) => {
+    problem = "";
+    try { problem = (await call("start", ...args)).join("\n"); } catch (error) { problem = error.message; }
+    if (!problem) local = "link";
+    await look(true);
+    window.scrollTo(0, 0);
+  };
+  const folder = h("input", {value: S.workFolder, class: "wide", spellcheck: "false",
+    onchange: e => act("set_work_folder", e.target.value)});
+  return [
+    h("h1", {}, "More"),
+    problem && h("p", {class: "bad", "aria-live": "polite"}, problem),
+    h("datalist", {id: "playlists"}, S.playlists.map(name => h("option", {value: name}))),
+    genrePicker(),
+    h("h2", {}, "Every playlist you bring in"),
+    S.steps.filter(it => !it.standalone).map(it => h("div", {class: "card"},
+      h("div", {class: "row"}, h("div", {class: "wide"}, it.title),
+        it.optional && toggle(it.on, it.title, () => act("set_tick", it.id, !it.on))),
+      (it.on || !it.optional) && it.settings.map(s => field(it, s)))),
+    h("div", {class: "card"}, h("label", {}, h("span", {class: "small soft"}, "Downloads folder"),
+      h("div", {class: "row"}, folder, S.canBrowse && button("Browse", async () => {
+        const chosen = await call("browse", "folder");
+        if (chosen) act("set_work_folder", chosen);
+      }))),
+      button("Bring in the files already in it", () => run("intake", false))),
+    S.hasRekordbox && [h("h2", {}, "Tracks already in rekordbox"),
+      S.steps.filter(it => it.standalone).map(it => h("div", {class: "card"},
+        h("div", {}, it.title), h("p", {class: "small soft"}, it.about),
+        it.settings.map(s => field(it, s)), button("Start", () => run(it.id))))],
+    h("p", {class: "small soft"}, `Version ${S.version}`),
+  ];
+}
+
+// ----- the run
+
+function log() {
+  return [button(details ? "Hide details" : "Details", () => { details = !details; draw(true); }, "plain"),
+    details && h("div", {class: "log"}, S.log.join("\n"))];
+}
+
+function timeLeft(seconds) {
+  if (seconds === null) return "";
+  return seconds < 60 ? "under a minute left" : `about ${Math.round(seconds / 60)} min left`;
+}
+
+function runPage() {
+  const marks = {done: "\u2713", downloading: "\u2193", "not found": "not found", waiting: ""};
+  const order = {downloading: 0, waiting: 1, done: 2, "not found": 3};
+  const fetching = S.tracks.some(([, state]) => state === "waiting" || state === "downloading");
+  return [
+    h("p", {class: "soft"}, S.total ? S.working : ""),
+    h("h1", {}, S.total ? `${S.done} of ${many(S.total, "track")}` : S.working || "Starting"),
+    h("div", {class: "bar" + (S.done ? "" : " busy"), role: "progressbar", "aria-valuemin": 0,
+      "aria-valuemax": S.total || null, "aria-valuenow": S.total ? S.done : null},
+      h("div", {style: S.done ? `width:${100 * S.done / S.total}%` : ""})),
+    h("p", {class: "soft small"}, timeLeft(S.left) || "\u00a0"),
+    fetching && h("div", {class: "list", id: "tracks"}, [...S.tracks].sort((a, b) => order[a[1]] - order[b[1]]).map(([name, state]) =>
+      h("div", {class: `track ${state === "not found" ? "missing" : state}`}, h("span", {}, name),
+        h("span", {class: state, "aria-label": state}, marks[state])))),
+    log(),
+  ];
+}
+
+function questionPage() {
+  const q = S.question, answer = value => act("answer", q.id, value);
+  if (q.kind === "wait") return [
+    h("h1", {}, q.heading),
+    h("p", {class: "soft"}, "It carries on by itself once rekordbox is closed."),
+    h("div", {class: "bar busy"}, h("div")),
+    button("Not now", () => answer(false), "plain"),
+  ];
+  const rows = q.rows.map((text, i) => h("div", {class: "card"}, h("div", {style: "overflow-wrap:anywhere"}, text),
+    h("div", {class: "row three"}, q.options.map((option, n) => h("button", {type: "button",
+      class: picks[i] === n ? "picked" : "", "aria-pressed": String(picks[i] === n),
+      onclick: () => { picks[i] = n; draw(true); }}, option)))));
+  return [
+    h("h1", {}, `${q.heading} (${q.rows.length})`),
+    q.hint && h("p", {class: "soft small"}, q.hint),
+    q.rows.length > 1 && h("div", {class: "row"}, h("span", {class: "wide soft"}, "All of them"),
+      q.options.map((option, n) => button(option, () => { picks = picks.map(() => n); draw(true); }))),
+    rows,
+    button("Carry on", () => answer(picks), "go"),
+  ];
+}
+
+function donePage() {
+  const r = S.result, count = (r.new || 0) + (r.had || 0);
+  const again = kind => button("Another playlist", () => { playlist = null; details = false; act("home"); }, kind);
+  const open = button("Open rekordbox", () => act("open_rekordbox"), "go");
+  if (r.stopped) return [
+    h("h1", {}, "That did not work"), h("p", {}, r.stopped),
+    button("Try again", () => { details = false; act("home"); }, "go"), log()];
+  if (r.to_analyse) return [
+    h("h1", {}, "One last step, in rekordbox"),
+    h("ol", {},
+      h("li", {}, button("Open rekordbox", () => act("open_rekordbox"), "go")),
+      h("li", {}, r.playlist ? `Open the playlist \u201c${r.playlist}\u201d and select all its tracks` : "Select your new tracks"),
+      h("li", {}, "Right-click them and pick Analyze Track"),
+      h("li", {}, "When it is done, close rekordbox")),
+    h("p", {class: "soft"}, "The volume and beat grids then go on by themselves. Keep this window open."),
+    missing(r), again("plain"), log()];
+  if (r.job && r.job !== "intake") return [
+    h("h1", {}, "Done"), h("p", {}, r.summary), button("Back", () => act("home"), "go"), log()];
+  if (S.hasRekordbox && !r.in_rekordbox) return [
+    h("h1", {}, `${many(count, "track")} ${count === 1 ? "waits" : "wait"} for rekordbox`),
+    button("Put them in now", () => act("finish_now"), "go"), missing(r), again("plain"), log()];
+  return [
+    h("h1", {}, r.finished ? "Everything is in rekordbox"
+      : `${many(count, "track")} ${count === 1 ? "is" : "are"} ${r.in_rekordbox ? "in rekordbox" : "ready"}`),
+    r.in_rekordbox && r.playlist && h("p", {class: "soft"}, `In the playlist \u201c${r.playlist}\u201d`),
+    missing(r),
+    r.in_rekordbox ? open : r.folders && r.folders[0] && button("Open the folder", () => act("open_folder", r.folders[0]), "go"),
+    again(""), log()];
+}
+
+function missing(r) {
+  return [
+    r.not_found && r.not_found.length > 0 && h("div", {class: "card"}, h("div", {}, `${r.not_found.length} not found`),
+      h("div", {class: "small soft"}, r.not_found.map(name => h("div", {}, name)))),
+    (r.set_aside || []).map(a => h("div", {class: "card row", style: "flex-direction:row"},
+      h("div", {class: "wide"}, `${a.count} left out: ${a.why.toLowerCase()}`), button("Show", () => act("open_folder", a.folder))))];
+}
+
+// ----- drawing
+
+function where() {
+  if (S.question) return "question";
+  return S.screen === "home" ? local : S.screen;
+}
+
+function drawTop(at) {
+  const back = at === "extras" || at === "more";
+  $top.replaceChildren(
+    back ? button("\u2190 Back", () => go(at === "more" && playlist && problem !== "" ? "extras" : "link"), "plain") : h("span"),
+    h("div", {class: "row"},
+      S.newer && S.screen === "home" && button(S.updating === "yes" ? "Updating" : `Update to ${S.newer}`, () => act("install_update")),
+      S.screen === "home" && at !== "more" && button("More", () => go("more"), "plain")));
+}
+
+function draw(again = false) {
+  const at = where();
+  const live = {question: [S.question && S.question.id], home: [], done: [S.result, details && S.log.length],
+    running: [S.working, S.done, S.total, Math.round((S.left || 0) / 5), S.tracks, details && S.log.length]}[at === "question" ? at : S.screen];
+  const now = JSON.stringify([at, S.newer, S.updating, S.hasRekordbox, live]);
+  if (now === drawn && !again) return;
+  if (at === "question" && drawn.indexOf(`"question",`) !== 1) picks = [];
+  if (at === "question" && S.question.rows && picks.length !== S.question.rows.length) picks = S.question.rows.map(() => 0);
+  const typing = !again && document.activeElement && document.activeElement.matches("input, select") && drawn.startsWith(JSON.stringify([at]).slice(0, -1));
+  drawn = now;
+  drawTop(at);
+  if (typing) return;  // never pull a field away from under someone's hands
+  const list = document.getElementById("tracks"), scrolled = list ? list.scrollTop : 0;
+  const pages = {link: linkPage, extras: extrasPage, more: morePage, running: runPage, question: questionPage, done: donePage};
+  $page.replaceChildren(...pages[at]().flat(Infinity).filter(x => x));
+  const after = document.getElementById("tracks");
+  if (after) after.scrollTop = scrolled;
+  const text = document.querySelector(".log");
+  if (text) text.scrollTop = text.scrollHeight;
+}
+
+async function look(again = false) {
+  S = await call("state");
+  draw(again);
+}
+
+let lost = 0;
+async function keepLooking() {
+  try { await look(); lost = 0; } catch (error) {
+    if (++lost === 5) $page.replaceChildren(h("h1", {}, "DJ Intake has closed"), h("p", {class: "soft"}, "Open it again to carry on."));
+  }
+  setTimeout(keepLooking, 500);
+}
+
+window.addEventListener("error", e => call("page_error", `${e.message} line ${e.lineno}`).catch(() => {}));
+window.addEventListener("unhandledrejection", e => { if (!lost) call("page_error", String(e.reason)).catch(() => {}); });
+keepLooking();
+</script>
+</body>
+</html>

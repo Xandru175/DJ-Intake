@@ -1,7 +1,7 @@
 """Pipeline steps.
 
 Each step is a Step subclass in its own module in this package. Steps are
-discovered automatically, so adding a file here adds a page to the guide.
+discovered automatically, so adding a file here adds a switch under More.
 """
 
 import importlib
@@ -16,17 +16,12 @@ from typing import Callable
 class Setting:
     key: str
     label: str
-    default: object
+    default: object  # or a function giving it for the genre
     unit: str = ""
-    kind: str = "text"  # text, file or folder (adds a Browse button), secret (hidden), tick ("1" or "0")
-    # or playlist (pick a rekordbox playlist or type a new name)
+    kind: str = "text"  # text, folder (adds a Browse button), secret (hidden), tick ("1" or "0"), rules (hotcues),
+    # playlist (pick a rekordbox playlist or type a new name), or link (asked on the first page, not under More)
     per_genre: bool = False  # remembered separately for each genre
-    # the guide page it is asked on: blank is the step's own page, GENRE_PAGE the genre and folders
-    # page, any other text a page of its own with that question, right after the step's page
-    page: str = ""
-
-
-GENRE_PAGE = "genre"
+    hint: str = ""  # shown in the empty field
 
 
 @dataclass
@@ -57,12 +52,14 @@ class Context:
     shared: dict = field(default_factory=dict)
     genre: object = None  # the Genre chosen for this run, with its analysis values
     music_folders: list[Path] = field(default_factory=list)  # every genre's music folder
-    ask: Callable[[str], bool] = lambda text: False  # pauses the run on a Retry or Cancel question; True is Retry
+    # pauses the run until something is done: (what to do, whether it is done). True once it is, False to go on without
+    ask: Callable[[str, Callable[[], bool]], bool] = lambda text, done: False
     # pauses the run on a list of things to decide: (heading, hint, rows, options) gives the option
     # picked for each row. The first option is the default, and the answer when nobody can be asked.
     choose: Callable[[str, str, list[str], tuple[str, ...]], list[str]] = (
         lambda heading, hint, rows, options: [options[0]] * len(rows))
     progress: Callable[[int, int], None] = lambda done, total: None  # tracks done and in all, for the bar
+    show: Callable[[str, str], None] = lambda track, state: None  # a playlist track's line while it is fetched
 
     def each(self, items, total: int | None = None):
         """The items one by one, moving the run's progress bar as each is finished."""
@@ -99,18 +96,16 @@ class Step:
     title = ""
     description = ""
     order = 0
-    built = True
-    default_on = True  # done the first time the guide opens
-    optional = True  # False: always runs, no page in the guide
-    standalone = False  # True: not part of the intake; the guide's first page offers it as a job of its own
-    question = ""  # the guide page's heading, such as "Place hotcues?"; blank uses the title
-    do_label = "Do this"  # the guide's choice that runs the step
-    skip_label = "Skip this"  # the guide's choice that skips it
-    needs = ""  # id of a step that must be on for this one to run; skipping that one hides this page
-    uses: tuple[str, ...] = ()  # standalone: steps whose settings it reads, asked on its way too
-    hold_title = ""  # heading of the guide page for files this step holds, after the run
-    hold_hint = "Ticked: keep. Unticked: rejected."  # what ticking means, under the heading
-    hold_options: tuple[str, ...] = ()  # set: each held file gets these choices, first is default, not a tick box
+    working = ""  # the heading while it runs, such as "Setting beat grids"; blank uses the title
+    default_on = True  # done the first time the app opens
+    optional = True  # False: always runs, no switch in the app
+    standalone = False  # True: not part of the intake; More offers it as a job of its own
+    rekordbox = False  # True: only runs where rekordbox is installed
+    needs = ""  # id of a step that must be on for this one to run
+    hold_title = ""  # heading of the question about files this step holds, after the run
+    hold_hint = ""  # what the choices mean, under the heading, where their names are not enough
+    hold_choices = ("Leave out", "Keep")  # per held file, first is the default: decided() gets False or True
+    hold_options: tuple[str, ...] = ()  # set: these choices instead, first is default; decided() gets the one picked
     reject_folder = ""  # where held files you do not keep go
 
     def hold(self, track: "Track", reason: str) -> bool:
@@ -120,10 +115,10 @@ class Step:
         track.held, track.held_by = reason, self.id
         return True
 
-    def decided(self, track: "Track", ticked) -> None:
-        """Apply your choice from the decision window. By default ticked keeps, unticked rejects.
+    def decided(self, track: "Track", keep) -> None:
+        """Apply your choice for a held file. By default True keeps it and False rejects it.
         A step with hold_options gets the option picked, not True or False."""
-        if ticked:
+        if keep:
             track.cleared.add(self.id)
         else:
             track.rejected = self.reject_folder

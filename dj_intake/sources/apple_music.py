@@ -3,6 +3,7 @@
 The page carries the first 100 or so tracks. Breaks if Apple changes the page.
 """
 
+import html
 import json
 import re
 
@@ -10,6 +11,7 @@ from . import Source
 from .web import fetch
 
 LINK = re.compile(r"(?:https?://)?music\.apple\.com/\S+/playlist/\S+")
+NAME = re.compile(r'<meta name="apple:title" content="([^"]*)"')
 DATA = re.compile(r'id="serialized-server-data">(.*?)</script>', re.S)
 
 
@@ -19,11 +21,13 @@ class AppleMusic(Source):
     def accepts(self, text: str) -> bool:
         return bool(LINK.match(text))
 
-    def tracks(self, text: str, values: dict) -> list[tuple[str, str]]:
+    def tracks(self, text: str) -> list[tuple[str, str]]:
         page = fetch(text if text.startswith("http") else f"https://{text}")
         data = DATA.search(page)
         if not data:
             raise ValueError("Apple changed its playlist page, the reader needs updating")
+        name = NAME.search(page)
+        self.title = html.unescape(name.group(1)).strip() if name else ""
         found, seen = [], set()
 
         def walk(node):

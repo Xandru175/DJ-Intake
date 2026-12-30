@@ -11,7 +11,9 @@ import numpy as np
 import soundfile as sf
 
 from . import Context, Step
-from .. import audio
+from .. import audio, system
+
+MODEL = system.TOOLS / "beat_this-final0.ckpt"  # packed into the app people download
 
 FIT_AT_LEAST = 0.5  # how well beats must line up with the genre's best BPM (0 to 1); below: ask
 ANY_GENRE_BPM = (100, 200)  # where to look for the BPM that does fit, when the genre's range doesn't
@@ -27,12 +29,12 @@ GRID_OFFSET_SECONDS = 0.005  # every format: where rekordbox's beat sits against
 
 class Beatgrid(Step):
     id = "beatgrid"
-    title = "Beatgrid and BPM"
+    title = "Beat grids"
     description = "One fixed tempo inside the genre's BPM range, first downbeat on bar one."
     order = 60
-    question = "Set the beatgrid and BPM?"
+    working = "Setting beat grids"
     hold_title = "Doesn't fit the genre"
-    hold_hint = "Ticked: use the BPM that fits. Unticked: leave the grid to rekordbox."
+    hold_choices = ("Leave it to rekordbox", "Use the BPM that fits")
 
     def decided(self, track, ticked: bool) -> None:
         track.cleared.add(self.id)
@@ -64,7 +66,8 @@ def detect(ctx: Context, path: Path) -> tuple[np.ndarray, np.ndarray]:
         from beat_this.inference import File2Beats  # slow import, only when a grid is needed
 
         ctx.log("Loading the beat model")
-        ctx.shared["beat_model"] = File2Beats(checkpoint_path="final0", device="cpu", dbn=False)
+        model = str(MODEL) if MODEL.exists() else "final0"  # by name, it is downloaded the first time
+        ctx.shared["beat_model"] = File2Beats(checkpoint_path=model, device="cpu", dbn=False)
     beats, downbeats = ctx.shared["beat_model"](str(path))
     return np.asarray(beats, float), np.asarray(downbeats, float)
 

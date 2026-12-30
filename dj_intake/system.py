@@ -17,9 +17,11 @@ else:
     APP_SUPPORT = Path(os.environ.get("APPDATA", Path.home()))
 DATA = APP_SUPPORT / "DJ-Intake"  # settings, caches and backups; kept across updates
 PIONEER = APP_SUPPORT / "Pioneer"  # rekordbox's own settings folder
-SETUP = "Setup.command" if MAC else "Setup.bat"  # named in messages that send the user back to setup
+PACKAGED = "DJ_INTAKE_HOME" in os.environ  # the app people download; its launcher sets this. Not set: run from source
+HOME = Path(os.environ.get("DJ_INTAKE_HOME") or Path(__file__).resolve().parent.parent)  # the folder that holds tools
+TOOLS = HOME / "tools"  # fpcalc, slskd and the beat model: packed into the app, or fetched by setup
+GET_AGAIN = "Download DJ Intake again." if PACKAGED else f"Run {'Setup.command' if MAC else 'Setup.bat'} again."
 EXE = "" if MAC else ".exe"
-FONT = "Helvetica Neue" if MAC else "Segoe UI"  # headings in the app
 
 _BELOW_NORMAL_PRIORITY = 0x00004000
 _CREATE_NO_WINDOW = 0x08000000  # the Windows app has no console, so each tool would open its own window
@@ -32,7 +34,22 @@ def quiet(low_priority: bool = True) -> dict:
     return {"creationflags": _CREATE_NO_WINDOW | (_BELOW_NORMAL_PRIORITY if low_priority else 0)}
 
 
-def windowless_python() -> Path:
+def module(name: str) -> list[str]:
+    """The command that runs one of the app's modules in its own process, with no console window."""
+    if PACKAGED:  # there is no Python to call, so the app's own program runs it: see packaging/launch.py
+        return [sys.executable, "--module", name]
+    return [str(_windowless_python()), "-m", name]
+
+
+def open_path(target: Path | str) -> None:
+    """Opens a folder, a program or a web page the way a double-click would."""
+    if MAC:
+        subprocess.Popen(["open", str(target)])
+    else:
+        os.startfile(str(target))
+
+
+def _windowless_python() -> Path:
     """The Python that runs without a console window: pythonw on Windows, plain python on macOS."""
     python = Path(sys.executable)
     quiet_python = python.with_name("pythonw.exe")
@@ -85,7 +102,3 @@ def drives() -> list[Path]:
     home = split_volume(Path.home())[0]
     return [Path(f"{letter}:/") for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if f"{letter}:" != home]
 
-
-def wheel_steps(delta: int) -> int:
-    """Lines to scroll for one mouse wheel event: Windows reports 120 a notch, macOS a line or two."""
-    return -delta if MAC else int(-delta / 120)

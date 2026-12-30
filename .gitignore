@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 tools/
 .old-version/
+packaging/work/
+packaging/out/

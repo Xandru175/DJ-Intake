@@ -1,7 +1,7 @@
 """Puts the run's tracks straight into the rekordbox collection and the run's playlist.
 
-The playlist is the one picked or typed on the guide's rekordbox playlist page (an existing one is added to, a new
-name is made at the top level), or one named after the day. Tracks you already have go in it too,
+The playlist is the one picked or typed under More, else one with the link's own name, else one named after the
+day. An existing one is added to, a new name is made at the top level. Tracks you already have go in it too,
 as the rekordbox tracks they already are. Rekordbox must be closed, since it overwrites its
 database on exit: the run asks you to quit it, and if you cancel, tracks wait and go in on a later
 run.
@@ -32,6 +32,8 @@ EMPTY = {"playlists": {}, "replace": []}
 class RekordboxLibrary(Step):
     id = "rekordbox_library"
     title = "Add to rekordbox"
+    rekordbox = True
+    working = "Adding to rekordbox"
     description = "Adds the tracks to the rekordbox collection and the playlist. Rekordbox must be closed."
     order = 92
     optional = False
@@ -201,6 +203,12 @@ def _add(db, path: Path):
     content = db.add_content(path, **fields)
     content.FolderPath = path.as_posix()  # rekordbox's own form, F:/Music/...
     return content
+
+
+def waiting() -> bool:
+    """Whether tracks from an earlier run still wait for rekordbox to be closed."""
+    pending = _load()
+    return bool(pending["playlists"] or pending["replace"])
 
 
 def _load() -> dict:

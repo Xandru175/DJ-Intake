@@ -21,7 +21,7 @@ class Spotify(Source):
     def accepts(self, text: str) -> bool:
         return bool(PLAYLIST_ID.search(text))
 
-    def tracks(self, text: str, values: dict) -> list[tuple[str, str]]:
+    def tracks(self, text: str) -> list[tuple[str, str]]:
         playlist = PLAYLIST_ID.search(text).group(1)
         data = DATA.search(fetch(f"https://open.spotify.com/embed/playlist/{playlist}"))
         if not data:
@@ -32,6 +32,7 @@ class Spotify(Source):
             raise ValueError("That Spotify playlist is private or no longer exists") from error
         tracks = [(t.get("subtitle", "").replace("\xa0", " "), t["title"])
                   for t in entity.get("trackList", []) if t.get("title")]
-        self.note = (f"Spotify only shows the first {LIMIT} tracks: split bigger playlists"
+        self.title = entity.get("name") or entity.get("title") or ""
+        self.note = (f"Spotify only shows the first {LIMIT} tracks"
                      if len(tracks) >= LIMIT else "")
         return tracks

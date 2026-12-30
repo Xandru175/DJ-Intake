@@ -20,6 +20,7 @@ QUEUE_SECONDS = 300  # give up on a file still waiting in someone's queue after 
 STALL_SECONDS = 120  # give up on a file that stops growing for this long
 CHECK_SECONDS = 3  # how often download progress is read
 REPORT_SECONDS = 30  # how often progress is logged
+WAITING, DOWNLOADING, DONE, NOT_FOUND = "waiting", "downloading", "done", "not found"  # a track's line in the window
 LOSSLESS = {"flac", "wav", "aiff", "aif"}
 MIN_MP3_KBPS = 320
 # versions only taken when the playlist asks for them by name
@@ -30,27 +31,24 @@ OTHER_VERSIONS = {"remix", "edit", "vip", "bootleg", "instrumental", "acapella",
 class Download(Step):
     id = "download"
     title = "Download missing tracks"
-    description = ("Finds the wishlist's missing tracks on Soulseek and downloads them. A new name and password "
-                   "makes a Soulseek account the first time.")
+    description = "Finds the playlist's missing tracks on Soulseek and downloads them."
     order = 7
-    question = "Download the missing tracks from Soulseek?"
-    do_label = "Yes, download them"
-    skip_label = "No, I put the files in the downloads folder myself"
+    working = "Getting your tracks"
     needs = "wishlist"
     settings = [
-        Setting("username", "Soulseek name", ""),
-        Setting("password", "Soulseek password", "", kind="secret"),
+        Setting("username", "Your Soulseek name", "", hint="Not needed"),
+        Setting("password", "Your Soulseek password", "", kind="secret", hint="Not needed"),
     ]
 
     def check(self, values: dict) -> str:
-        if not values["username"].strip() or not values["password"]:
-            return "Pick a Soulseek name and password. Any new name works: Soulseek makes the account."
+        if bool(values["username"].strip()) != bool(values["password"]):
+            return "Give both your Soulseek name and password, or neither."
         return ""
 
     def run(self, ctx: Context, values: dict) -> None:
         missing = ctx.shared.get("missing")
         if missing is None:
-            ctx.log("Nothing to download: tick Wishlist from a playlist and give it a playlist")
+            ctx.log("Nothing to download: no playlist given")
             return
         waiting = _not_downloaded_yet(missing)
         if len(waiting) < len(missing):
@@ -58,9 +56,14 @@ class Download(Step):
         if not waiting:
             return
         ctx.log("Signing in to Soulseek")
-        soulseek.start(values["username"].strip(), values["password"])
+        if values["username"].strip():
+            soulseek.start(values["username"].strip(), values["password"])
+        else:
+            soulseek.start_own()
         ctx.log(f"Searching for {len(waiting)} tracks")
         jobs = [Job(artist, title) for artist, title in waiting]
+        for job in jobs:
+            ctx.show(job.name, WAITING)
         with ThreadPoolExecutor(SEARCHES_AT_ONCE) as pool:
             for job in jobs:
                 pool.submit(job.find)
@@ -91,6 +94,12 @@ class Job:
     @property
     def finished(self) -> bool:
         return self.done or (self.candidates is not None and not self.candidates and not self.current)
+
+    @property
+    def state(self) -> str:
+        if self.done:
+            return DONE
+        return DOWNLOADING if self.current else NOT_FOUND if self.finished else WAITING
 
     def find(self) -> None:
         found = []
@@ -147,6 +156,7 @@ def _follow(ctx: Context, jobs: list[Job]) -> None:
         transfers = soulseek.downloads()
         for job in jobs:
             job.update(ctx, transfers)
+            ctx.show(job.name, job.state)
         ctx.progress(sum(j.finished for j in jobs), len(jobs))
         if time.time() - reported > REPORT_SECONDS:
             reported = time.time()

@@ -15,7 +15,7 @@ import soundfile as sf
 
 from . import system
 
-FPCALC = Path(__file__).resolve().parent.parent / "tools" / f"fpcalc{system.EXE}"
+FPCALC = system.TOOLS / f"fpcalc{system.EXE}"
 ITEM_SECONDS = 0.1238  # length of one Chromaprint item
 MP3_OFFSET_SECONDS = 0.024  # MP3: rekordbox and our decoder start an MP3 at different points; tuned on your library
 MP3_UNKNOWN_MODE_OFFSET_SECONDS = 0.0  # MP3 whose bitrate mode can't be read (first frames laid out differently), instead

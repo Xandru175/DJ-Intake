@@ -38,7 +38,8 @@ class FixGrids(Step):
                    "Rekordbox can stay open while it checks, and must be closed to write.")
     order = 97
     standalone = True
-    question = "Which tracks get their grids checked?"
+    rekordbox = True
+    working = "Checking beat grids"
     settings = [Setting("whole", "Whole collection", "1", kind="tick"),
                 Setting("playlist", "Or this playlist", "", kind="playlist")]
 

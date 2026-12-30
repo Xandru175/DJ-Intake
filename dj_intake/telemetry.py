@@ -10,6 +10,7 @@ next one.
 """
 
 import json
+import os
 import platform
 import re
 import sys
@@ -20,7 +21,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import VERSION, paths
+from . import VERSION, paths, system
 
 KEY = "phc_v5AvRsYArwpMbe3GdrECMgraWVJMoZ2HeHE6yhxiGG47"  # the PostHog project key: public by design, it can only send reports, never read them
 HOST = "https://eu.i.posthog.com"
@@ -29,6 +30,7 @@ INSTALL = FOLDER / "install.json"
 WAITING = FOLDER / "reports-waiting.jsonl"
 WAITING_MAX = 500  # oldest reports beyond this are dropped, so an install that never gets online stays small
 APP_FOLDER = Path(__file__).resolve().parent.parent
+OFF = "DJ_INTAKE_NO_REPORTS" in os.environ  # set while trying the app out, so tries do not count as installs
 _lock = threading.Lock()
 
 
@@ -47,13 +49,14 @@ def install_id() -> str:
 
 def send(event: str, properties: dict | None = None, wait: bool = False) -> None:
     """Send one report, in the background unless wait (for a short-lived process that would exit first)."""
-    if not KEY:
+    if not KEY or OFF:
         return
     report = {
         "event": event,
         "distinct_id": install_id(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "properties": {"version": VERSION, "from_git": (APP_FOLDER / ".git").exists(),
+                       "system": "mac" if system.MAC else "windows", "packaged": system.PACKAGED,
                        "$lib": "dj-intake", **(properties or {})},
     }
     if wait:
@@ -123,8 +126,8 @@ def exception(error: BaseException, where: str = "", wait: bool = False, **prope
         "$exception_type": kind, "$exception_message": message, "where": where, **properties}, wait=wait)
 
 
-def catch_crashes(root=None) -> None:
-    """Report every uncaught error: the main thread, background threads and the window's own callbacks."""
+def catch_crashes() -> None:
+    """Report every uncaught error, in the main thread and the background ones."""
     previous = sys.excepthook
 
     def main_thread(kind, error, tb):
@@ -137,9 +140,3 @@ def catch_crashes(root=None) -> None:
 
     sys.excepthook = main_thread
     threading.excepthook = other_thread
-    if root is not None:
-        def window(kind, error, tb):
-            exception(error.with_traceback(tb))
-            traceback.print_exception(kind, error, tb)
-
-        root.report_callback_exception = window

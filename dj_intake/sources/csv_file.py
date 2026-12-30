@@ -12,7 +12,8 @@ class CsvFile(Source):
     def accepts(self, text: str) -> bool:
         return text.lower().endswith(".csv") and Path(text).is_file()
 
-    def tracks(self, text: str, values: dict) -> list[tuple[str, str]]:
+    def tracks(self, text: str) -> list[tuple[str, str]]:
+        self.title = Path(text).stem
         with open(text, encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             headers = {h.lower().strip(): h for h in reader.fieldnames or []}

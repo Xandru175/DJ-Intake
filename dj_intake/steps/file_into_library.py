@@ -1,7 +1,7 @@
 import shutil
 from pathlib import Path
 
-from . import GENRE_PAGE, Context, Setting, Step
+from . import Context, Setting, Step
 from .. import paths
 
 
@@ -11,8 +11,8 @@ class FileIntoLibrary(Step):
     description = ("Accepted files go to the genre's music folder, rejected ones to a folder per reason. "
                    "Nothing is overwritten or deleted: a file you replace moves to the Replaced folder.")
     order = 80
-    question = "Move the files into the music folder?"
-    settings = [Setting("folder", "Music folder", "", kind="folder", per_genre=True, page=GENRE_PAGE)]
+    working = "Filing the tracks"
+    settings = [Setting("folder", "Music folder", lambda genre: paths.ROOT / genre.name, kind="folder", per_genre=True)]
 
     def check(self, values: dict) -> str:
         folder = values["folder"].strip()

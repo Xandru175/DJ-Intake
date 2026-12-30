@@ -31,12 +31,13 @@ WORKERS = max(1, min(6, (os.cpu_count() or 2) // 3))  # leaves most of the CPU f
 
 class DropGain(Step):
     id = "drop_gain"
-    title = "Drop-matched gain"
+    title = "Same volume on every drop"
     description = ("Sets rekordbox's gain so each track's drop plays at your level. Never changes a gain "
                    "you set by hand. Rekordbox must be closed.")
     order = 96
     standalone = True
-    question = "Which tracks get drop-matched gain?"
+    rekordbox = True
+    working = "Matching the volume"
     settings = [Setting("whole", "Whole collection", "1", kind="tick"),
                 Setting("playlist", "Or this playlist", "", kind="playlist")]
 
@@ -59,11 +60,12 @@ class DropGain(Step):
 
 class IntakeGain(Step):
     id = "intake_gain"
-    title = "Drop-matched gain"
+    title = "Same volume on every drop"
     description = ("Sets rekordbox's gain on intake tracks so each drop plays at your level, once rekordbox "
                    "has imported and analysed them. Never changes a gain you set by hand. Rekordbox must be closed.")
     order = 95
-    question = "Set drop-matched gain on the new tracks?"
+    rekordbox = True
+    working = "Matching the volume"
 
     def run(self, ctx: Context, values: dict) -> None:
         def pick(db, database):

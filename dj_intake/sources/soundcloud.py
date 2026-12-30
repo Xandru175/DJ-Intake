@@ -24,16 +24,18 @@ class SoundCloud(Source):
     def accepts(self, text: str) -> bool:
         return bool(LINK.match(text))
 
-    def tracks(self, text: str, values: dict) -> list[tuple[str, str]]:
+    def tracks(self, text: str) -> list[tuple[str, str]]:
         client = _client_id()
         url = text if text.startswith("http") else f"https://{text}"
         url = re.sub(r"/(likes|reposts|tracks)/?$", "", url.split("?")[0])
         found = fetch_json(f"{API}/resolve?url={urllib.parse.quote(url)}&client_id={client}")
         if found.get("kind") == "user":
+            self.title = found.get("username") or ""
             return _picked(found["id"], client)
         if found.get("kind") != "playlist":
             raise ValueError("That SoundCloud link is not a playlist or a profile")
         playlist = found
+        self.title = playlist.get("title") or ""
         full = {t["id"]: t for t in playlist["tracks"] if "title" in t}
         missing = [str(t["id"]) for t in playlist["tracks"] if "title" not in t]
         for start in range(0, len(missing), 50):

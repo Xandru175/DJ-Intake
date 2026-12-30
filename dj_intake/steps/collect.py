@@ -18,14 +18,15 @@ class Collect(Step):
     def run(self, ctx: Context, values: dict) -> None:
         folder = paths.COMPLETE
         if not folder.is_dir():
-            ctx.log(f"Downloads folder not found: {folder}. Run {system.SETUP} to create it.")
+            ctx.log(f"Downloads folder not found: {folder}. {system.GET_AGAIN}")
             return
         settle = SETTLE_SECONDS
         now = time.time()
+        fetched = ctx.shared.get("downloaded", {})  # this run's own downloads, which it saw finish
         for path in sorted(folder.rglob("*")):
             if path.suffix.lower() not in AUDIO or not path.is_file():
                 continue
-            if now - path.stat().st_mtime < settle:
+            if str(path).lower() not in fetched and now - path.stat().st_mtime < settle:
                 ctx.log(f"Still downloading, skipped: {path.name}")
                 continue
             ctx.tracks.append(Track(path))

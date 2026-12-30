@@ -10,7 +10,8 @@ class Quality(Step):
     description = "Holds files whose high frequencies stop early, so you decide after the run."
     order = 20
     optional = False
-    hold_title = "Possible fake 320s"
+    working = "Checking the quality"
+    hold_title = "These may sound worse than they claim"
     reject_folder = "Low quality"
 
     def run(self, ctx: Context, values: dict) -> None:

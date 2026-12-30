@@ -29,8 +29,8 @@ class RekordboxHotcues(Step):
                    "rekordbox's own grids. Never overwrites a hotcue. Rekordbox must be closed.")
     order = 95
     standalone = True
-    question = "Which rekordbox playlist gets the hotcues?"
-    uses = ("hotcue",)
+    rekordbox = True
+    working = "Placing hotcues"
     settings = [Setting("playlist", "Playlist", "", kind="playlist")]
 
     def check(self, values: dict) -> str:
@@ -40,7 +40,7 @@ class RekordboxHotcues(Step):
         name = values["playlist"].strip()
         rules = _rules()
         if not rules:
-            ctx.log("No hotcue rules: add some on the Place hotcues page.")
+            ctx.log("No hotcue rules: add some under More.")
             return
         if not rekordbox.closed(ctx.ask):
             ctx.log("Rekordbox stayed open, so nothing was written.")
@@ -76,6 +76,8 @@ class IntakeHotcues(Step):
     puts back a cue that is missing, and after that a cue you delete stays deleted."""
     id = "intake_hotcues"
     title = "Hotcues into rekordbox"
+    rekordbox = True
+    working = "Placing hotcues"
     description = ("Writes the intake's hotcues onto its tracks in rekordbox. Never overwrites a hotcue. "
                    "Rekordbox must be closed.")
     order = 94  # after the tracks and our grids are in rekordbox, before the gain reads hotcue A

@@ -1,0 +1,70 @@
+# Builds the two downloads, tries each one, and makes the GitHub release once both are there.
+# dj_intake.release pushes the tag that starts it. A push to try-build only builds and tries them, and keeps the files for a week.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [try-build]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {system: windows-latest, file: DJ-Intake-Windows.exe}
+          - {system: macos-15, file: DJ-Intake-Mac.dmg}
+    runs-on: ${{ matrix.system }}
+    env:
+      DJ_INTAKE_NO_REPORTS: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            packaging/requirements.txt
+      - run: python -m pip install -r requirements.txt -r packaging/requirements.txt
+      - if: runner.os == 'Windows'
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - run: python packaging/build.py
+      - run: python packaging/try_it.py packaging/out/${{ matrix.file }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tried-${{ runner.os }}
+          path: packaging/out/tried
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: packaging/out/${{ matrix.file }}
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DJ-Intake-*
+          merge-multiple: true
+          path: files
+      - run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          version="${GITHUB_REF_NAME#v}"
+          git archive --format=zip --prefix=DJ-Intake/ -o "files/DJ-Intake-$version.zip" "$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+          gh release create "$GITHUB_REF_NAME" files/* --title "DJ Intake $version" --notes-file notes.txt

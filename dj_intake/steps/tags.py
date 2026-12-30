@@ -19,16 +19,16 @@ class Tags(Step):
     title = "Fix names and tags"
     description = "Names from your playlists first, then from the filename. Renames to Artist - Title (Mix)."
     order = 40
-    question = "Fix names and tags?"
+    working = "Naming the tracks"
     hold_title = "Check these names"
-    hold_hint = "Ticked: use the playlist's name. Unticked: keep the name from the file."
+    hold_choices = ("Name from the file", "Name from the playlist")
     settings = [
         Setting("write_genre", "Write genre (file tag and rekordbox)", "0", kind="tick"),
     ]
 
-    def decided(self, track, ticked: bool) -> None:
+    def decided(self, track, playlist_name: bool) -> None:
         track.cleared.add(self.id)
-        track.tags["use_playlist_name"] = ticked
+        track.tags["use_playlist_name"] = playlist_name
 
     def run(self, ctx: Context, values: dict) -> None:
         trusted = wanted.load()
