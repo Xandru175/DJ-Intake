@@ -246,12 +246,10 @@ class Engine:
             "set_aside": [{"why": why, "count": n, "folder": str(paths.REJECTED / why)}
                           for why, n in Counter(t.rejected for t in tracks if t.rejected).items()],
             "not_found": [name for name, state in self.tracks.items() if state == NOT_FOUND],
-            "in_rekordbox": bool(self.has_rekordbox) and not self._not_in_yet(), "summary": self.log[-1:]}
+            "in_rekordbox": bool(self.has_rekordbox) and not self._not_in_yet(), "summary": next((line for line in reversed(self.log) if line[:1] not in " -"), "")}
         self._send_report(began, stopped, tracks, kept)
         if job == INTAKE and self.has_rekordbox and any(s.id in ("intake_gain", "beatgrid") for s in steps):
-            files = _load_unfinished() + [str(t.path) for t in kept]
-            _save_unfinished(files)
-            self._wait_for_analysis(files)
+            self._wait_for_analysis(_load_unfinished() + [str(t.path) for t in kept])
         self.screen = "done"
 
     def _run_steps(self, ctx: Context, steps: list[Step]) -> None:
@@ -329,6 +327,11 @@ class Engine:
 
     def _wait_for_analysis(self, files: list[str]) -> None:
         """Shows the last step while tracks wait for rekordbox to analyse them, and does it once it is closed."""
+        _save_unfinished(files)
+        if self._not_in_yet():  # rekordbox was left open: first they have to go in
+            if self.screen == "home":
+                self.done, self.screen = {"new": len(files), "in_rekordbox": False}, "done"
+            return
         try:
             files = rekordbox.not_analysed(files)
         except Exception as error:
